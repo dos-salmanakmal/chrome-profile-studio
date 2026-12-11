@@ -26,7 +26,7 @@ jobs:
       # tools the app is built with on a normal PC.
       - name: Build and package
         shell: powershell
-        run: .\package.ps1 -Version $env:TAG
+        run: .\scripts\package.ps1 -Version $env:TAG
 
       - name: Write release notes
         shell: powershell

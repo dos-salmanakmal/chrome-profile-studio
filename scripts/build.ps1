@@ -12,9 +12,12 @@
 
 $ErrorActionPreference = 'Stop'
 
-$sourcePath = Join-Path $PSScriptRoot 'Program.cs'
-$htmlPath = Join-Path $PSScriptRoot 'ui.html'
-$outputDirectory = Join-Path (Join-Path $PSScriptRoot 'dist') $Platform
+# This script lives in scripts\; everything else is found from the repo root.
+$root = Split-Path $PSScriptRoot -Parent
+
+$sourcePath = Join-Path $root 'src\Program.cs'
+$htmlPath = Join-Path $root 'ui\ui.html'
+$outputDirectory = Join-Path (Join-Path $root 'dist') $Platform
 $outputPath = Join-Path $outputDirectory 'Chrome Profile Studio.exe'
 $numericVersion = ($Version -replace '^[vV]', '') -replace '[^0-9.].*$', ''
 if ($numericVersion -notmatch '^\d+(\.\d+){0,3}$') { throw "Version must look like 1.2.3, not '$Version'." }
@@ -49,7 +52,7 @@ try {
 
     $sources = @($stagedProgram, $stagedInfo)
     foreach ($name in @('ChromeEngine.cs', 'ChromePictures.cs', 'ChromeButtons.cs', 'ChromeArchive.cs', 'ChromeProjects.cs', 'ChromeDialogs.cs', 'ProfilePanel.cs', 'ChromeTaskbar.cs')) {
-        $sources += (Join-Path $PSScriptRoot $name)
+        $sources += (Join-Path (Join-Path $root 'src') $name)
     }
 
     $references = @(
@@ -75,8 +78,7 @@ try {
                    ('/platform:' + $Platform), ('/out:' + $outputPath))
     foreach ($reference in $references) { $arguments += ('/reference:' + $reference) }
 
-    $iconPath = Join-Path $PSScriptRoot 'app.ico'
-    if (-not (Test-Path $iconPath)) { $iconPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'app.ico' }
+    $iconPath = Join-Path $root 'assets\app.ico'
     if (Test-Path $iconPath) { $arguments += ('/win32icon:' + $iconPath) }
     else { Write-Warning 'app.ico was not found, so the executable will have no icon.' }
 

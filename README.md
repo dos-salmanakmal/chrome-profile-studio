@@ -19,7 +19,7 @@ versions are on the [Releases page](https://github.com/dos-salmanakmal/chrome-pr
 If Windows says *"Windows protected your PC"*, click **More info**, then
 **Run anyway**: the exe is not code-signed.
 
-![Sections: each section's profiles, with open and close buttons](screenshots/sections.png)
+![Sections: each section's profiles, with open and close buttons](docs/screenshots/sections.png)
 
 ## Using it
 
@@ -37,7 +37,7 @@ Double-click the exe. The left bar has three pages: **Home**, **Profiles** and
 
 ### Home: create profiles
 
-![Home](screenshots/home.png)
+![Home](docs/screenshots/home.png)
 
 Type names, one per line, and one website for all of them. A line can have its
 own address:
@@ -59,7 +59,7 @@ Also on Home:
 
 ### Profiles: All profiles
 
-![All profiles](screenshots/profiles.png)
+![All profiles](docs/screenshots/profiles.png)
 
 Every profile in one list, grouped by section, picture or not at all. For each:
 open it at its website, rename it, set its website, change or restore its
@@ -139,10 +139,10 @@ Requirements: Windows 10 or later, Windows PowerShell 5.1 and .NET Framework
 4.x (both come with Windows), and Google Chrome.
 
 ```powershell
-.\build.ps1                      # builds dist\anycpu\Chrome Profile Studio.exe
-.\build.ps1 -Platform x64        # or x86; -Version 1.2.3 sets the exe's version
-.\build.ps1 -Publish             # also copies it to Desktop\Chrome Profile Icon Changer
-.\package.ps1 -Version v1.2.3    # every flavour, zipped, in release\
+.\scripts\build.ps1                      # builds dist\anycpu\Chrome Profile Studio.exe
+.\scripts\build.ps1 -Platform x64        # or x86; -Version 1.2.3 sets the exe's version
+.\scripts\build.ps1 -Publish             # also copies it to Desktop\Chrome Profile Icon Changer
+.\scripts\package.ps1 -Version v1.2.3    # every flavour, zipped, in release\
 ```
 
 **Releasing:** push a version tag and GitHub builds and publishes the release
@@ -153,13 +153,24 @@ git tag v1.2.3
 git push origin v1.2.3
 ```
 
-`ui.html` is baked into the exe at build time, and `app.ico` becomes its icon.
-Build output (`dist\`) is not committed.
+`ui\ui.html` is baked into the exe at build time, and `assets\app.ico` becomes
+its icon. Build output (`dist\`, `release\`) is not committed.
 
-| File | What it holds |
+### What is where
+
+```
+src\            the app's C# code
+ui\             ui.html, the whole interface
+assets\         app.ico and the role pictures (Icons\, shipped in every zip)
+scripts\        build.ps1 and package.ps1
+packaging\      the guide and release notes that go into each release
+docs\           FEATURE-PLAN.md and the README screenshots
+.github\        the workflow that publishes a release when a v* tag is pushed
+```
+
+| File in `src\` | What it holds |
 | --- | --- |
 | `Program.cs` | Main window, the bridge to the HTML interface, profile creation |
-| `ui.html` | The whole interface (rendered by Internet Explorer 11, so no CSS grid or flex gap) |
 | `ProfilePanel.cs` | Profiles, Sections and Deleted pages: data and actions |
 | `ChromeEngine.cs` | Reading and writing Chrome's own files, creating profiles, `.ico` writing |
 | `ChromePictures.cs` | Picture slots, backups, desktop shortcuts, the app's own record |
@@ -168,8 +179,9 @@ Build output (`dist\`) is not committed.
 | `ChromeArchive.cs` | Parked and deleted profiles, safety copies, rescues |
 | `ChromeDialogs.cs`, `ChromeButtons.cs` | Dialogs and buttons |
 
-`FEATURE-PLAN.md` records what was agreed and what was measured about Chrome's
-behaviour.
+`ui.html` is rendered by Internet Explorer 11, so it uses no CSS grid or flex gap.
+`docs\FEATURE-PLAN.md` records what was agreed and what was measured about
+Chrome's behaviour.
 
 ## License
 

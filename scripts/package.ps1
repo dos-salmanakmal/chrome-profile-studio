@@ -13,7 +13,8 @@ param(
 # download link that never changes.
 
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
+# This script lives in scripts\; outputs go to the repo root.
+$root = Split-Path $PSScriptRoot -Parent
 $release = Join-Path $root 'release'
 if (Test-Path $release) { Remove-Item -Recurse -Force $release }
 New-Item -ItemType Directory -Path $release | Out-Null
@@ -25,7 +26,7 @@ $flavours = @(
 )
 
 foreach ($flavour in $flavours) {
-    & (Join-Path $root 'build.ps1') -Platform $flavour.Platform -Version $Version | Out-Null
+    & (Join-Path $PSScriptRoot 'build.ps1') -Platform $flavour.Platform -Version $Version | Out-Null
     $exe = Join-Path $root ('dist\' + $flavour.Platform + '\Chrome Profile Studio.exe')
     if (-not (Test-Path $exe)) { throw "The $($flavour.Platform) build produced no exe." }
 
@@ -34,7 +35,7 @@ foreach ($flavour in $flavours) {
     if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
     New-Item -ItemType Directory -Path $folder | Out-Null
     Copy-Item $exe $folder
-    Copy-Item (Join-Path $root 'Icons') $folder -Recurse
+    Copy-Item (Join-Path $root 'assets\Icons') $folder -Recurse
     Copy-Item (Join-Path $root 'packaging\README.md') $folder
 
     $zip = Join-Path $release ('ChromeProfileStudio-' + $flavour.Name + '.zip')
