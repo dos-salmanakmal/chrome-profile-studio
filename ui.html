@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html><head><meta http-equiv="X-UA-Compatible" content="IE=edge"/><meta charset="utf-8"/>
+<title>Chrome Bulk Profile Creator</title>
+<style>
+/* Internet Explorer 11 renders this window, so: flexbox with margins, never
+   CSS grid, never flex gap, never custom properties. Column flex children
+   carry flex:1 1 0% and overflow:auto, because IE sizes a bare flex:1 wrongly. */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#2B2B40;background:#FFFFFF}
+button,input,textarea,select{font-family:inherit;font-size:inherit}
+button{cursor:pointer}
+a{color:#7B68EE;text-decoration:none}
+.app{display:flex;height:100%}
+.ico{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------------------------------------------------------------- rail -- */
+.rail{width:64px;flex:0 0 64px;background:#16161E;display:flex;flex-direction:column;align-items:center;padding:10px 0 8px}
+.mark{width:32px;height:32px;border-radius:8px;background:#7B68EE;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;margin-bottom:14px}
+.railbtn{width:52px;padding:7px 0 5px;margin-bottom:2px;border:0;border-radius:8px;background:transparent;color:#9A9AAE;display:flex;flex-direction:column;align-items:center}
+.railbtn:hover{background:#24242F;color:#D7D7E2}
+.railbtn.on{background:#2A2A38;color:#FFFFFF}
+.railbtn svg{width:18px;height:18px}
+.railbtn span{margin-top:3px;font-size:9px;letter-spacing:.02em}
+.railgap{margin-top:auto}
+
+/* ---------------------------------------------------------- nav buttons -- */
+/* The 238px sidebar is gone - the rail is the only navigation now - but the
+   .nav button it carried lives on inside the Overview card. */
+.nav{display:flex;align-items:center;width:100%;height:32px;padding:0 8px;margin-bottom:1px;border:0;border-radius:7px;background:transparent;font-size:13px;color:#43435C;text-align:left}
+.nav:hover{background:#F3F3F7}
+.nav.on{background:#EDEBFE;color:#5B47D6;font-weight:600}
+.nav svg{width:16px;height:16px;flex:0 0 16px;margin-right:9px}
+.nav .n{margin-left:auto;font-size:11px;color:#6B6B85;font-weight:600}
+.nav.on .n{color:#7B68EE}
+/* Still worn by a section row on the Sections page. */
+.swatch{width:16px;height:16px;flex:0 0 16px;margin-right:9px;border-radius:5px;color:#FFFFFF;font-size:9px;font-weight:700;display:flex;align-items:center;justify-content:center}
+
+/* ----------------------------------------------------------------- work -- */
+.work{flex:1 1 0%;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.crumbs{display:flex;align-items:center;height:44px;flex:0 0 44px;padding:0 16px;border-bottom:1px solid #EDEDF1}
+.crumb{display:inline-flex;align-items:center;font-size:13px;font-weight:600;color:#43435C}
+.crumb .chip{width:18px;height:18px;border-radius:5px;background:#7B68EE;color:#FFFFFF;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-right:7px}
+.sep{margin:0 8px;color:#C9C9D4}
+.crumbright{margin-left:auto;display:flex;align-items:center}
+.ghost{height:28px;padding:0 10px;margin-left:4px;border:0;border-radius:7px;background:transparent;color:#5A5A74;font-size:12px;font-weight:500;display:inline-flex;align-items:center}
+.ghost:hover{background:#F3F3F7}
+.ghost svg{width:14px;height:14px;margin-right:6px}
+.ghost.edge{border:1px solid #E0E0E8}
+/* Every page ends in the same quiet line, the way the boards do: the last
+   thing the app said, which used to live only in a toast that faded. */
+.workfoot{flex:0 0 auto;border-top:1px solid #EDEDF1;background:#FAFAFC;padding:8px 16px;font-size:11px;line-height:1.45;color:#6B6B85}
+.toolbar{display:flex;align-items:center;height:46px;flex:0 0 46px;padding:0 14px}
+.pill-btn{height:28px;padding:0 10px;margin-right:6px;border:1px solid #E4E4EA;border-radius:14px;background:#FFFFFF;color:#43435C;font-size:12px;font-weight:600;display:inline-flex;align-items:center}
+.pill-btn:hover{background:#F6F6F9}
+.pill-btn svg{width:13px;height:13px;margin-right:6px;color:#7B68EE}
+.toolright{margin-left:auto;display:flex;align-items:center}
+.search{width:180px;height:28px;padding:0 10px;margin-right:8px;border:1px solid #E4E4EA;border-radius:7px;background:#FFFFFF;color:#2B2B40}
+.search:focus{outline:none;border-color:#7B68EE}
+.primary{height:28px;padding:0 12px;border:0;border-radius:7px;background:#7B68EE;color:#FFFFFF;font-size:12px;font-weight:600}
+.primary:hover{background:#6A57DD}
+.pane{flex:1 1 0%;overflow:auto;display:none}
+.pane.on{display:block}
+.pane.flexpane.on{display:flex}
+
+/* ---------------------------------------------------------------- table -- */
+.thead,.row{display:flex;align-items:center;padding:0 14px}
+.thead{height:32px;border-bottom:1px solid #EDEDF1;font-size:12px;color:#6B6B85}
+.row{height:40px;border-bottom:1px solid #F3F3F6}
+.row.picked{background:#F6F5FF}
+.row:hover{background:#FAFAFC}
+.c-tick{width:30px;flex:0 0 30px}
+.c-name{flex:1 1 0%;min-width:0;display:flex;align-items:center}
+.c-site{width:230px;flex:0 0 230px}
+.c-sect{width:150px;flex:0 0 150px}
+.c-stat{width:120px;flex:0 0 120px}
+.c-act{width:168px;flex:0 0 168px;text-align:right;white-space:nowrap}
+.c-when{width:150px;flex:0 0 150px}
+.c-size{width:90px;flex:0 0 90px}
+.c-kept{width:170px;flex:0 0 170px}
+.c-act.wide{width:206px;flex:0 0 206px}
+.c-act.wider{width:240px;flex:0 0 240px}
+.c-sect.slim{width:94px;flex:0 0 94px}
+.c-stat.slim{width:102px;flex:0 0 102px}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grp{display:flex;align-items:center;height:38px;padding:14px 14px 0;margin-bottom:2px}
+.caret{width:14px;color:#6B6B85;font-size:10px;margin-right:4px}
+.gcount{margin-left:8px;font-size:12px;color:#6B6B85;font-weight:600}
+.pill{display:inline-flex;align-items:center;height:20px;padding:0 9px;border-radius:4px;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#FFFFFF}
+.pill.plain{background:#FFFFFF;border:1px solid #D7D7E0;color:#6B6B82}
+.pill.warn{background:#FFF4E2;border:1px solid #F0C68A;color:#92590A}
+.dot{width:14px;height:14px;flex:0 0 14px;margin-right:10px;border-radius:50%;border:2px solid #C7C7D4}
+.dot.full{border-color:#7B68EE;background:#7B68EE;box-shadow:inset 0 0 0 2px #FFFFFF}
+.av{width:22px;height:22px;flex:0 0 22px;margin-right:9px;border-radius:50%;vertical-align:middle}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid transparent;border-radius:5px;padding:3px 5px;margin-left:-5px;background:transparent;color:#2B2B40;font-size:13px;width:100%}
+.nm:hover{border-color:#E4E4EA}
+.nm:focus{outline:none;border-color:#7B68EE;background:#FFFFFF}
+.site{width:214px;border:1px solid transparent;border-radius:5px;padding:3px 5px;background:transparent;color:#5A5A74;font-size:12px}
+.site:hover{border-color:#E4E4EA}
+.site:focus{outline:none;border-color:#7B68EE}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:4px;background:#F2F2F5;color:#5A5A74;font-size:11px;font-weight:600}
+.iconbtn{width:26px;height:26px;margin-left:3px;border:0;border-radius:6px;background:transparent;color:#6B6B85;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
+.iconbtn svg{width:15px;height:15px}
+.iconbtn:hover{background:#F0F0F4;color:#43435C}
+.iconbtn.danger:hover{background:#FDEBEF;color:#E11D48}
+.iconbtn.go:hover{background:#EDEBFE;color:#5B47D6}
+.textbtn{height:26px;padding:0 9px;margin-left:4px;border:1px solid #E4E4EA;border-radius:6px;background:#FFFFFF;color:#43435C;font-size:12px;font-weight:600}
+.textbtn:hover{background:#F6F6F9}
+.textbtn.go{border-color:#7B68EE;background:#7B68EE;color:#FFFFFF}
+.textbtn.go:hover{background:#6A57DD}
+.selbar{display:none;align-items:center;height:36px;padding:0 14px;background:#EDEBFE;border-bottom:1px solid #DDD8FB;color:#5B47D6;font-size:12px;font-weight:600}
+.selbar.on{display:flex}
+.selbar .textbtn{margin-left:8px}
+.blank{padding:46px 20px;text-align:center;color:#6B6B85}
+.blank p{margin:6px 0 0;font-size:13px}
+.blank svg{width:22px;height:22px;color:#C2C2CF}
+
+/* --------------------------------------------------------- sections pane -- */
+.splitL{flex:1 1 0%;min-width:0;overflow-y:auto;overflow-x:hidden;border-right:1px solid #EDEDF1}
+.splitR{width:290px;flex:0 0 290px;overflow:auto;padding:14px}
+.panel{border:1px solid #E6E6EB;border-radius:9px;margin-bottom:12px}
+.panel h3{margin:0;padding:11px 12px;font-size:13px;font-weight:700;border-bottom:1px solid #EDEDF1}
+.panel .body{padding:10px 12px}
+.panel p.note{margin:0 0 8px;font-size:12px;color:#6B6B85;line-height:17px}
+.member{display:flex;align-items:center;padding:5px 0;font-size:13px}
+.member input{margin:0 9px 0 0}
+.member .sub{margin-left:auto;font-size:11px;color:#6B6B85;padding-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panelfoot{padding:10px 12px;border-top:1px solid #EDEDF1}
+.panelfoot .textbtn{margin:0 6px 6px 0}
+/* A section's profiles hang under its row on connector lines, the way a
+   window's tabs hang under it. The lines sit on the swatch's centre (22px). */
+.mrow{position:relative;display:flex;align-items:center;height:36px;padding:0 14px 0 46px;font-size:13px}
+.mrow:hover{background:#FAFAFC}
+.mrow:before{content:'';position:absolute;left:22px;top:0;width:14px;height:17px;border-left:1px solid #CFCFDA;border-bottom:1px solid #CFCFDA;border-bottom-left-radius:7px}
+.mrow:after{content:'';position:absolute;left:22px;top:17px;bottom:0;border-left:1px solid #CFCFDA}
+.mrow.last:after{display:none}
+.mrow input{margin:0 9px 0 0}
+.mrow .msub{margin-left:auto;padding-left:12px;max-width:45%;font-size:11px;color:#6B6B85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mrow.empty{cursor:default;color:#6B6B85;font-size:12px}
+.mfoot{display:flex;align-items:center;padding:4px 14px 12px 42px;border-bottom:1px solid #F3F3F6}
+.mfoot .textbtn{margin-right:6px;white-space:nowrap;flex:0 0 auto}
+.mfoot .msel{margin-left:6px;font-size:11px;color:#6B6B85}
+.newsect{padding:12px 14px}
+.c-act.sect{width:390px;flex:0 0 390px}
+.mrow .mbtn{margin-left:10px;flex:0 0 auto}
+.mrow.parked .ell{color:#6B6B85}
+.seg{display:inline-flex;margin-right:10px;padding:2px;border:1px solid #E4E4EA;border-radius:8px;background:#F6F6F9}
+.seg button{height:24px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:#5A5A74;font-size:12px;font-weight:600}
+.seg button.on{background:#FFFFFF;color:#5B47D6;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.slotrow{display:flex;align-items:center;padding:5px 0;font-size:12px;color:#5A5A74}
+.slotrow img{width:20px;height:20px;border-radius:50%;margin:0 8px}
+.slotrow .no{width:22px;color:#6B6B85;font-weight:600}
+.slotrow .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* -------------------------------------------------------- overview pane -- */
+.sheet{padding:16px 20px 14px}
+.stats{display:flex;margin-bottom:14px}
+.stat{flex:1;display:block;text-align:left;padding:12px 14px 13px;margin-right:12px;border:1px solid #E6E6EB;border-radius:9px;background:#FFFFFF;color:inherit}
+.stat:last-child{margin-right:0}
+.stat:hover{border-color:#CFCBF4;background:#FBFAFF}
+.stat-label{font-size:10px;font-weight:700;letter-spacing:.06em;color:#6B6B85}
+.stat-value{font-size:24px;line-height:31px;font-weight:700}
+.stat-note{font-size:11px;color:#6B6B85}
+.toolrow{display:flex}
+.toolrow .nav{flex:1 1 0%;min-width:0;margin-right:7px;border:1px solid #E6E6EB}
+.toolrow .nav:last-child{margin-right:0}
+.notice{display:flex;align-items:flex-start;margin:14px 16px 0;padding:11px 13px;border:1px solid #DCD7F8;border-radius:9px;background:#F6F4FE}
+.notice svg{width:16px;height:16px;flex:0 0 16px;margin:1px 10px 0 0;stroke:#5B47D6}
+.notice p{margin:0;flex:1 1 0%;font-size:12px;line-height:1.55;color:#3A3A52}
+.notice .textbtn{flex:0 0 auto;margin-left:10px}
+.content{display:flex;align-items:flex-start}
+.card{border:1px solid #E6E6EB;border-radius:9px;padding:16px}
+.batch{flex:2;min-width:0;margin-right:14px}
+.recent{flex:1;min-width:0}
+.cardtitle{margin:0 0 14px;font-size:14px;font-weight:700}
+.lbl{display:block;font-size:12px;font-weight:600;margin:0 0 5px}
+.fld{width:100%;height:34px;border:1px solid #E0E0E8;border-radius:7px;padding:0 10px;color:#2B2B40;background:#FFFFFF}
+.fld:focus{outline:none;border-color:#7B68EE}
+textarea.fld{height:96px;padding:8px 10px;line-height:19px;overflow:auto;resize:none}
+.group{margin-bottom:13px}
+.quiet{color:#6B6B85}
+.hint{margin:5px 0 0;font-size:11px;line-height:16px;color:#6B6B85}
+code{font-family:Consolas,monospace;font-size:11px;background:#F2F2F5;border-radius:4px;padding:1px 4px}
+.pathrow{display:flex}
+.pathrow .fld{flex:1;min-width:0;margin-right:7px}
+.btn2{height:34px;padding:0 13px;border:1px solid #E0E0E8;border-radius:7px;background:#FFFFFF;color:#43435C;font-weight:600;white-space:nowrap}
+.btn2:hover{background:#F6F6F9}
+.chk{display:flex;align-items:center;height:26px;font-size:12px;color:#43435C}
+.chk input{margin:0 8px 0 0}
+.formfoot{display:flex;align-items:center;justify-content:space-between;padding-top:13px;border-top:1px solid #EDEDF1}
+.linkbtn{border:0;background:none;padding:0;font-size:12px;font-weight:600;color:#7B68EE}
+.bigbtn{height:34px;padding:0 16px;border:0;border-radius:7px;background:#7B68EE;color:#FFFFFF;font-size:13px;font-weight:600}
+.bigbtn:hover{background:#6A57DD}
+.activity-row{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid #F3F3F6;font-size:12px}
+.activity-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:8px}
+.badge{flex:0 0 auto;padding:2px 7px;border-radius:4px;background:#E6F8EE;color:#13834A;font-size:10px;font-weight:700}
+.badge.skipped{background:#F2F2F5;color:#6B6B82}
+.badge.error{background:#FDEBEF;color:#C81E4A}
+.safe{display:flex;margin-top:13px;padding:10px;border-radius:7px;background:#E6F8EE;color:#13834A}
+.safe svg{width:15px;height:15px;flex:0 0 15px;margin:1px 9px 0 0}
+.safe p{margin:0;font-size:12px;line-height:17px}
+
+/* ------------------------------------------------------------- overlays -- */
+.toast{position:fixed;right:18px;bottom:16px;max-width:520px;padding:10px 14px;border-radius:8px;background:#16161E;color:#FFFFFF;font-size:12px;line-height:18px;display:none}
+.overlay{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(22,22,30,.42);display:none;align-items:center;justify-content:center}
+.modal{width:470px;max-height:86%;overflow:auto;padding:20px;background:#FFFFFF;border-radius:11px}
+.modal h2{margin:0 0 6px;font-size:16px;font-weight:700}
+.modal p{margin:0 0 14px;font-size:12px;line-height:18px;color:#6B6B85}
+.modal-label{margin:12px 0 5px;font-size:11px;font-weight:700;letter-spacing:.05em;color:#6B6B85}
+.modal-full{width:100%;height:34px;border:1px solid #E0E0E8;border-radius:7px;padding:0 10px;background:#FFFFFF;color:#2B2B40}
+.modal-path{display:flex}
+.modal-path input{flex:1;min-width:0;margin-right:7px;height:34px;border:1px solid #E0E0E8;border-radius:7px;padding:0 10px}
+.modal-actions{display:flex;justify-content:flex-end;margin-top:18px}
+.modal-secondary{height:34px;padding:0 13px;margin-left:7px;border:1px solid #E0E0E8;border-radius:7px;background:#FFFFFF;font-weight:600;color:#43435C}
+.modal-primary{height:34px;padding:0 16px;margin-left:7px;border:0;border-radius:7px;background:#7B68EE;color:#FFFFFF;font-weight:600}
+
+/* ----------------------------------------------------------------- dark -- */
+body.dark{background:#15151C;color:#E8E8F0}
+body.dark .work,body.dark .modal,body.dark .stat{background:#1B1B23}
+body.dark .crumbs,body.dark .workfoot,body.dark .thead,body.dark .row,
+body.dark .panel,body.dark .card,body.dark .stat,body.dark .splitL{border-color:#2C2C38}
+body.dark .workfoot{background:#17171F}
+body.dark .stat:hover{background:#22222C;border-color:#3A3A4A}
+body.dark .nav{color:#B9B9CC}
+body.dark .nav .n,body.dark .workfoot,body.dark .caret,
+body.dark .iconbtn,body.dark .thead,body.dark .gcount,body.dark .blank,body.dark .panel p.note,
+body.dark .member .sub,body.dark .slotrow .no,body.dark .stat-label,body.dark .stat-note,body.dark .hint,
+body.dark .modal p,body.dark .modal-label,body.dark .quiet{color:#A6A6BE}
+body.dark .nav:hover{background:#24242F}
+body.dark .nav.on{background:#2B2545;color:#A796FF}
+body.dark .crumb,body.dark .cardtitle,
+body.dark .stat-value,body.dark .modal h2,body.dark .panel h3{color:#E8E8F0}
+body.dark .toolrow .nav{border-color:#2C2C38}
+body.dark .notice{background:#201C33;border-color:#3A3160}
+body.dark .notice p{color:#D3D3E4}
+body.dark .row:hover{background:#22222C}
+body.dark .row.picked{background:#2B2545}
+body.dark .fld,body.dark .search,body.dark .modal-full,body.dark .modal-path input,
+body.dark .pill-btn,body.dark .btn2,body.dark .textbtn,body.dark .modal-secondary{background:#24242F;border-color:#33333F;color:#E8E8F0}
+body.dark .nm,body.dark .site{color:#E8E8F0}
+body.dark .nm:focus,body.dark .site:focus{background:#24242F}
+body.dark .tag{background:#2C2C38;color:#B9B9CC}
+body.dark .pill.plain{background:#24242F;border-color:#3A3A48;color:#B9B9CC}
+body.dark .pill.warn{background:#352A16;border-color:#5C4620;color:#F0C68A}
+body.dark .textbtn.go{background:#7B68EE;color:#FFFFFF;border-color:#7B68EE}
+body.dark .selbar{background:#2B2545;border-color:#3A3160;color:#A796FF}
+body.dark .dot{border-color:#4A4A5C}
+body.dark .mrow:hover{background:#22222C}
+body.dark .mrow:before,body.dark .mrow:after{border-color:#3A3A4A}
+body.dark .mfoot{border-color:#2C2C38}
+body.dark .seg{background:#1B1B23;border-color:#33333F}
+body.dark .seg button{color:#A6A6BE}
+body.dark .seg button.on{background:#2B2545;color:#A796FF}
+body.dark .mrow.parked .ell{color:#A6A6BE}
+body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE}
+body.dark .dot.full{border-color:#7B68EE;box-shadow:inset 0 0 0 2px #1B1B23}
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="rail">
+  <div class="mark">C</div>
+  <button class="railbtn on" id="rail-overview" onclick="go('overview')"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"></path></svg><span>Home</span></button>
+  <button class="railbtn" id="rail-list" onclick="go('list')"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"></circle><path d="M2.6 20c0-3.6 2.8-5.4 6.4-5.4s6.4 1.8 6.4 5.4"></path><path d="M16.5 5.2a3.4 3.4 0 0 1 0 6.6M21.6 20c0-2.7-1.6-4.3-3.4-4.8"></path></svg><span>Profiles</span></button>
+  <button class="railbtn" id="rail-deleted" onclick="go('deleted')"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"></path></svg><span>Deleted</span></button>
+  <button class="railbtn railgap" onclick="openSettings()"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.3 14.8a1.7 1.7 0 0 0 .3 1.9 2 2 0 1 1-2.9 2.8 1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2 2 2 0 1 1-2.8-2.8A1.7 1.7 0 0 0 3 14a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9 2 2 0 1 1 2.8-2.8A1.7 1.7 0 0 0 10 3a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2 2 2 0 1 1 2.8 2.8A1.7 1.7 0 0 0 21 10a2 2 0 1 1 0 4 1.7 1.7 0 0 0-1.7.8z"></path></svg><span>Settings</span></button>
+  <button class="railbtn" onclick="window.external.openGithub()"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5A2.5 2.5 0 1 1 12 12v2"></path><path d="M12 17.4v.2"></path></svg><span>About</span></button>
+</div>
+
+
+<div class="work">
+
+  <div class="crumbs">
+    <span class="crumb"><span class="chip">C</span>Chrome</span>
+    <span class="sep">/</span>
+    <span class="crumb" id="crumbHere">Overview</span>
+    <span class="crumbright">
+      <span class="ghost" id="chromeConnected"><svg class="ico" viewBox="0 0 24 24" style="stroke:#1BA85C"><path d="M20 6 9 17l-5-5"></path></svg>Chrome connected</span>
+      <button class="ghost" onclick="toggleDark()"><svg class="ico" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"></path></svg>Theme</button>
+      <button class="ghost edge" onclick="openSettings()"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2"></path></svg>Manage</button>
+    </span>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <span class="seg" id="viewSwitch"><button id="seg-list" onclick="go('list')">All profiles</button><button id="seg-sections" onclick="go('sections')">Sections</button></span>
+    <button class="pill-btn" id="groupBtn" onclick="cycleGroup()"><svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"></path></svg><span id="groupLabel">Group: Section</span></button>
+    <button class="pill-btn" onclick="call('refresh')"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"></path></svg>Refresh</button>
+    <span class="toolright">
+      <input class="search" id="search" type="text" placeholder="Search profiles" onkeyup="render()"/>
+      <button class="primary" onclick="openAdd()">+ Add profile</button>
+    </span>
+  </div>
+
+  <div class="selbar" id="selbar">
+    <span id="selCount">0 selected</span>
+    <button class="textbtn go" onclick="runMany('openMany')">Open them</button>
+    <button class="textbtn" onclick="runMany('putInSection')">Put in a section</button>
+    <button class="textbtn" onclick="clearTicks()">Clear</button>
+  </div>
+
+  <!-- ------------------------------------------------------- overview -- -->
+  <div class="pane on" id="pane-overview">
+   <div class="sheet">
+    <div class="stats">
+      <button class="stat" onclick="go('list')">
+        <div class="stat-label">PROFILES</div>
+        <div class="stat-value" id="statProfiles">0</div>
+        <div class="stat-note" id="statProfilesNote">&nbsp;</div>
+      </button>
+      <button class="stat" onclick="go('sections')">
+        <div class="stat-label">SECTIONS</div>
+        <div class="stat-value" id="statSections">0</div>
+        <div class="stat-note" id="statSectionsNote">&nbsp;</div>
+      </button>
+      <button class="stat" onclick="go('sections')">
+        <div class="stat-label">PICTURE SLOTS</div>
+        <div class="stat-value" id="statSlots">0</div>
+        <div class="stat-note" id="statSlotsNote">&nbsp;</div>
+      </button>
+      <button class="stat" onclick="go('deleted')">
+        <div class="stat-label">COPIES KEPT</div>
+        <div class="stat-value" id="statKept">0</div>
+        <div class="stat-note" id="statKeptNote">&nbsp;</div>
+      </button>
+    </div>
+
+    <div class="content">
+      <div class="card batch">
+        <h2 class="cardtitle">New profile batch</h2>
+        <div class="group">
+          <label class="lbl" for="profileNames">Profile names, one per line</label>
+          <textarea id="profileNames" class="fld" spellcheck="false" oninput="updateCount()" placeholder="Super Admin&#10;Admin&#10;Account Owner&#10;Supervisor"></textarea>
+        </div>
+        <div class="group">
+          <label class="lbl" for="batchWebsite">Website every new profile opens</label>
+          <input id="batchWebsite" class="fld" type="text" placeholder="https://app.example.com"/>
+          <p class="hint">Leave empty for a blank tab. Give one profile its own address with <code>Admin | https://admin.example.com</code></p>
+        </div>
+        <div class="group">
+          <label class="lbl" for="chromePath">Chrome executable path</label>
+          <div class="pathrow">
+            <input id="chromePath" class="fld" readonly value=""/>
+            <button class="btn2" onclick="chooseChrome()">Browse&hellip;</button>
+          </div>
+        </div>
+        <div class="group">
+          <label class="lbl" for="extensionUrl">Chrome Web Store extension URL</label>
+          <input id="extensionUrl" class="fld" type="text" placeholder="https://chromewebstore.google.com/detail/&hellip;"/>
+        </div>
+        <div class="group">
+          <div class="lbl">Options</div>
+          <label class="chk"><input id="autoInstallExtension" type="checkbox"/>Auto-add the extension to profiles in this batch</label>
+          <label class="chk"><input id="continueSession" type="checkbox" checked="checked"/>Open each new profile with &ldquo;Continue where you left off&rdquo;</label>
+          <label class="chk"><input id="shortcuts" type="checkbox"/>Add a desktop shortcut for each profile</label>
+        </div>
+        <div class="group">
+          <div class="lbl">More tools</div>
+          <div class="toolrow">
+          <button class="nav" onclick="openExtensionsSetup()"><svg class="ico" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"></path></svg>Extensions setup</button>
+          <button class="nav" onclick="openNumbered()"><svg class="ico" viewBox="0 0 24 24"><path d="M5 7h2v10M11 7h8M11 12h8M11 17h8"></path></svg>Numbered profiles</button>
+          <button class="nav" onclick="window.external.openFolder()"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Open the Chrome folder</button>
+          </div>
+        </div>
+        <div class="formfoot">
+          <button class="linkbtn" onclick="go('list')">See all profiles &rarr;</button>
+          <button class="bigbtn" id="createBtn" onclick="createProfiles()">Create profiles</button>
+        </div>
+      </div>
+
+      <div class="card recent">
+        <h2 class="cardtitle">Recent activity</h2>
+        <div id="activityList"></div>
+        <div class="safe">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"></path><path d="m9 12 2 2 4-4"></path></svg>
+          <p>Auto-add is optional. It only applies to profiles in this batch; existing profiles stay unchanged.</p>
+        </div>
+      </div>
+    </div>
+   </div>
+  </div>
+
+  <!-- ----------------------------------------------------------- list -- -->
+  <div class="pane" id="pane-list">
+    <div class="thead">
+      <div class="c-tick"><input type="checkbox" id="tickAll" onclick="tickAll(this.checked)"/></div>
+      <div class="c-name">Name</div>
+      <div class="c-site">Website</div>
+      <div class="c-sect">Section</div>
+      <div class="c-stat">Picture</div>
+      <div class="c-act">Actions</div>
+    </div>
+    <div id="rows"></div>
+  </div>
+
+  <!-- ------------------------------------------------------- sections -- -->
+  <div class="pane flexpane" id="pane-sections">
+    <div class="splitL">
+      <div class="thead">
+        <div class="c-name">Section</div>
+        <div class="c-sect slim">Tag</div>
+        <div class="c-stat slim">State</div>
+        <div class="c-act sect">Actions</div>
+      </div>
+      <div id="sectionRows"></div>
+    </div>
+    <div class="splitR">
+      <div class="panel">
+        <h3>Icons in use</h3>
+        <div class="body" id="slotBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- -------------------------------------------------------- deleted -- -->
+  <div class="pane" id="pane-deleted">
+    <div class="notice">
+      <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v.2M12 11.5v4.5"></path></svg>
+      <p>Only profiles you delete show here &mdash; from this app or <b>in Chrome itself</b> &mdash; with their tabs, cookies, logins, bookmarks and history. Closing a section only parks its profiles: they wait inside the section, not here.</p>
+      <button class="textbtn" onclick="call('catchUp')">Look again</button>
+    </div>
+    <div class="thead">
+      <div class="c-name">Profile</div>
+      <div class="c-when">Deleted</div>
+      <div class="c-size">Size</div>
+      <div class="c-kept">What is kept</div>
+      <div class="c-act wider">Actions</div>
+    </div>
+    <div id="deletedRows"></div>
+  </div>
+
+  <div class="workfoot" id="workFoot">Reading Chrome&hellip;</div>
+</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="addOverlay" onclick="if(event.srcElement===this)closeOverlay('addOverlay')">
+  <div class="modal">
+    <h2>Add a profile</h2>
+    <p>One profile, made the way a batch is. It appears in Chrome&rsquo;s profile panel straight away.</p>
+    <div class="modal-label">NAME</div>
+    <input class="modal-full" id="addName" type="text" placeholder="Admin"/>
+    <div class="modal-label">WEBSITE IT OPENS</div>
+    <input class="modal-full" id="addSite" type="text" placeholder="https://app.example.com"/>
+    <div class="modal-actions">
+      <button class="modal-secondary" onclick="closeOverlay('addOverlay')">Cancel</button>
+      <button class="modal-primary" onclick="addOne()">Create it</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="numberedOverlay" onclick="if(event.srcElement===this)closeOverlay('numberedOverlay')">
+  <div class="modal">
+    <h2>Numbered profiles</h2>
+    <p>Creates profiles named by number. They appear in Chrome&rsquo;s profile panel like any other profile, and use the website and options from the Overview page. Up to 50 at a time, because the panel is how you pick between them.</p>
+    <div class="modal-label">FIRST NUMBER</div>
+    <input class="modal-full" id="first" type="number" value="101" min="0" oninput="updateRange()"/>
+    <div class="modal-label">LAST NUMBER</div>
+    <input class="modal-full" id="last" type="number" value="120" min="0" oninput="updateRange()"/>
+    <div class="modal-label" id="countPill">20 profiles</div>
+    <div class="modal-actions">
+      <button class="modal-secondary" onclick="closeOverlay('numberedOverlay')">Cancel</button>
+      <button class="modal-primary" id="numberedBtn" onclick="createNumbered()">Create numbered profiles</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="extensionsOverlay" onclick="if(event.srcElement===this)closeOverlay('extensionsOverlay')">
+  <div class="modal">
+    <h2>Extensions setup</h2>
+    <p>Paste a Chrome Web Store address. New profiles in a batch can have it added for them while they are being made.</p>
+    <div class="modal-label">CHROME WEB STORE URL</div>
+    <input class="modal-full" id="setupExtensionUrl" type="text" placeholder="https://chromewebstore.google.com/detail/&hellip;"/>
+    <div class="modal-label">BEHAVIOUR</div>
+    <label class="chk"><input id="setupAutoInstall" type="checkbox"/>Auto-add it to every profile in a new batch</label>
+    <div class="modal-actions">
+      <button class="modal-secondary" onclick="closeOverlay('extensionsOverlay')">Cancel</button>
+      <button class="modal-primary" onclick="saveExtensionSettings()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="settingsOverlay" onclick="if(event.srcElement===this)closeOverlay('settingsOverlay')">
+  <div class="modal">
+    <h2>Settings</h2>
+    <p>Where Chrome lives on this computer, and what a new batch does by default.</p>
+    <div class="modal-label">CHROME EXECUTABLE</div>
+    <div class="modal-path">
+      <input id="settingsPath" type="text" readonly/>
+      <button class="btn2" onclick="chooseSettingsChrome()">Browse&hellip;</button>
+    </div>
+    <div class="modal-label">DEFAULTS</div>
+    <label class="chk"><input id="settingsShortcuts" type="checkbox"/>Add a desktop shortcut for each new profile</label>
+    <div class="modal-label">POLICY</div>
+    <p>If an extension was ever force-added by this app, this takes that rule back out of Chrome.</p>
+    <button class="btn2" onclick="window.external.removePolicy()">Remove the install policy</button>
+    <div class="modal-actions">
+      <button class="modal-secondary" onclick="closeOverlay('settingsOverlay')">Cancel</button>
+      <button class="modal-primary" onclick="saveSettings()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script type="text/javascript">
+var DATA = {profiles:[],sections:[],deleted:[],slots:[],slotSummary:'',summary:''};
+var page = 'overview', groupBy = 'sect', ticks = {}, pickedSection = '', memberOff = {};
+var GCOL = ['#7B68EE','#FF3C78','#1BA85C','#FF8A3C','#2BB3C0','#9A5BD6'];
+var SEP = '\u0001';
+
+function byId(id){return document.getElementById(id)}
+function closeOverlay(id){byId(id).style.display='none'}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function toggleDark(){document.body.className = document.body.className.indexOf('dark')>=0 ? '' : 'dark'}
+
+/* ------------------------------------------------------------ plumbing -- */
+function bridge(){return window.external}
+function pull(){
+  try{
+    var raw = bridge().profilesJson();
+    if(raw){DATA = (window.JSON && JSON.parse) ? JSON.parse(raw) : eval('('+raw+')')}
+  }catch(e){}
+  render();
+}
+function call(fn,arg){
+  var said='';
+  try{said = (arg===undefined) ? bridge()[fn]() : bridge()[fn](arg)}
+  catch(e){said = 'That did not work: '+e.message}
+  ticks={};
+  var box=byId('tickAll'); if(box){box.checked=false}
+  pull();
+  if(said){setStatus(said)}
+}
+function runMany(fn){
+  var keys=tickedKeys();
+  if(!keys){setStatus('Tick a profile first.');return}
+  call(fn,keys);
+}
+
+/* ----------------------------------------------------------- navigation -- */
+var TITLES = {overview:'Overview',list:'Profiles',sections:'Profiles',deleted:'Deleted'};
+function go(name){
+  page = name;
+  var all=['overview','list','sections','deleted'], i;
+  for(i=0;i<all.length;i++){
+    var on = all[i]===name, flex = all[i]==='sections';
+    var pane=byId('pane-'+all[i]);
+    if(pane){pane.className = (flex?'pane flexpane':'pane') + (on?' on':'')}
+    var rail=byId('rail-'+all[i]); if(rail){rail.className = (on || (all[i]==='list' && name==='sections'))?'railbtn on':'railbtn'}
+  }
+  // Profiles and Sections share one rail button; the switch picks the view.
+  byId('viewSwitch').style.display = (name==='list'||name==='sections') ? 'inline-flex' : 'none';
+  byId('seg-list').className = name==='list' ? 'on' : '';
+  byId('seg-sections').className = name==='sections' ? 'on' : '';
+  byId('crumbHere').innerHTML = TITLES[name];
+  byId('toolbar').style.display = (name==='overview') ? 'none' : 'flex';
+  byId('groupBtn').style.display = (name==='list') ? 'inline-flex' : 'none';
+  byId('search').style.display = (name==='list') ? 'inline-block' : 'none';
+  if(name!=='list'){ticks={};byId('selbar').className='selbar'}
+  // Opening the Deleted page is the moment to look for profiles deleted in
+  // Chrome itself, which leave no trace for the app to be told about.
+  if(name==='deleted'){call('catchUp');return}
+  render();
+}
+function cycleGroup(){
+  groupBy = groupBy==='sect' ? 'pic' : (groupBy==='pic' ? 'none' : 'sect');
+  byId('groupLabel').innerHTML = 'Group: ' + (groupBy==='sect'?'Section':(groupBy==='pic'?'Picture':'None'));
+  render();
+}
+
+/* --------------------------------------------------------------- render -- */
+function render(){
+  paintStats();
+  say(DATA.summary||'');
+  if(page==='list'){renderList();refreshSelbar()}
+  else if(page==='sections'){renderSections()}
+  else if(page==='deleted'){renderDeleted()}
+}
+
+// The four cards on the Overview page, each a way into the page behind it.
+// They carry what the sidebar used to: how many profiles, how many sections,
+// how many picture slots are taken, and how much the archive is holding.
+function paintStats(){
+  var i, withPicture=0, closed=0;
+  for(i=0;i<DATA.profiles.length;i++){if(DATA.profiles[i].pic==='on'){withPicture++}}
+  for(i=0;i<DATA.sections.length;i++){if(DATA.sections[i].closed){closed++}}
+  var used = (typeof DATA.slotsUsed==='number') ? DATA.slotsUsed : DATA.slots.length;
+  var total = DATA.slotCount || 29;
+  var free = (typeof DATA.slotsFree==='number') ? DATA.slotsFree : (total-used);
+
+  byId('statProfiles').innerHTML = DATA.profiles.length;
+  byId('statProfilesNote').innerHTML = withPicture + (withPicture===1?' with a picture':' with a picture');
+  byId('statSections').innerHTML = DATA.sections.length;
+  byId('statSectionsNote').innerHTML = closed===0 ? 'none closed' : (closed===1 ? '1 closed' : closed+' closed');
+  byId('statSlots').innerHTML = used + ' of ' + total;
+  byId('statSlotsNote').innerHTML = free + ' free';
+  byId('statKept').innerHTML = esc(DATA.keptTotal||'0 KB');
+  byId('statKeptNote').innerHTML = DATA.deleted.length === 1
+    ? '1 on the Deleted page' : DATA.deleted.length + ' on the Deleted page';
+}
+
+// The last thing the app said, kept on screen instead of only flashing past.
+function say(line){var foot=byId('workFoot');if(foot){foot.innerHTML=esc(line||'')}}
+
+function act(i,fn){call(fn,DATA.profiles[i].key)}
+function sact(i,fn){call(fn,DATA.sections[i].id)}
+function dact(i,fn){call(fn,DATA.deleted[i].id)}
+function openSectionAt(i){pickedSection=DATA.sections[i].id;go('sections')}
+
+function matches(p,q){
+  if(!q){return true}
+  q=q.toLowerCase();
+  return (p.name||'').toLowerCase().indexOf(q)>=0 || (p.site||'').toLowerCase().indexOf(q)>=0 || (p.sect||'').toLowerCase().indexOf(q)>=0;
+}
+function rowHtml(p,i){
+  return '<div class="row">'+
+    '<div class="c-tick"><input type="checkbox" '+(ticks[p.key]?'checked="checked" ':'')+'onclick="tick('+i+',this.checked)"/></div>'+
+    '<div class="c-name"><span class="dot'+(p.pic==='on'?' full':'')+'"></span><img class="av" src="'+p.thumb+'"/>'+
+      '<input class="nm" value="'+esc(p.name)+'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/></div>'+
+    '<div class="c-site"><input class="site" value="'+esc(p.site)+'" placeholder="&mdash;" onchange="saveSite('+i+',this.value)"/></div>'+
+    '<div class="c-sect">'+(p.sect?'<span class="tag">'+esc(p.sect)+'</span>':'<span style="color:#B6B6C6">&mdash;</span>')+'</div>'+
+    '<div class="c-stat">'+picturePill(p.pic)+'</div>'+
+    '<div class="c-act">'+
+      '<button class="iconbtn go" title="Open this profile" onclick="act('+i+',\'openProfile\')"><svg class="ico" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg></button>'+
+      '<button class="iconbtn" title="Change the picture" onclick="act('+i+',\'changePicture\')"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="m4 18 5-5 4 4 3-3 4 4"></path></svg></button>'+
+      '<button class="iconbtn" title="Put the Chrome picture back" onclick="act('+i+',\'restorePicture\')"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"></path></svg></button>'+
+      '<button class="iconbtn danger" title="Delete this profile" onclick="act('+i+',\'deleteProfile\')"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"></path></svg></button>'+
+    '</div></div>';
+}
+function pictureLabel(state){
+  return state==='on' ? 'Picture' : (state==='waiting' ? 'Waiting for a slot' : 'Default');
+}
+function picturePill(state){
+  if(state==='on'){return '<span class="pill" style="background:#7B68EE">Picture</span>'}
+  if(state==='waiting'){return '<span class="pill warn" title="This app remembers a picture for it, but Chrome has it on a stock avatar because no picture slot was free.">Waiting</span>'}
+  return '<span class="pill plain">Default</span>';
+}
+function groupHead(label,count,colour){
+  return '<div class="grp"><span class="caret">&#9660;</span>'+
+    (colour ? '<span class="pill" style="background:'+colour+'">'+esc(label)+'</span>'
+            : '<span class="pill plain">'+esc(label)+'</span>')+
+    '<span class="gcount">'+count+'</span></div>';
+}
+function renderList(){
+  var q=byId('search').value.replace(/^\s+|\s+$/g,''), shown=[], i;
+  for(i=0;i<DATA.profiles.length;i++){if(matches(DATA.profiles[i],q)){shown.push(i)}}
+  if(!shown.length){
+    byId('rows').innerHTML = '<div class="blank"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>'+
+      '<p>'+(DATA.profiles.length?'No profile matches that.':'No Chrome profiles yet. Create a batch on the Overview page.')+'</p></div>';
+    return;
+  }
+  var h='', buckets={}, order=[];
+  for(i=0;i<shown.length;i++){
+    var p=DATA.profiles[shown[i]];
+    var k = groupBy==='sect' ? (p.sect||'No section') : (groupBy==='pic' ? pictureLabel(p.pic) : 'All profiles');
+    if(!buckets[k]){buckets[k]=[];order.push(k)}
+    buckets[k].push(shown[i]);
+  }
+  for(i=0;i<order.length;i++){
+    var name=order[i], list=buckets[name], j;
+    var colour = (name==='No section'||name==='Default'||name==='Waiting for a slot'||name==='All profiles')
+                 ? null : GCOL[i%GCOL.length];
+    h += groupHead(name,list.length,colour);
+    for(j=0;j<list.length;j++){h += rowHtml(DATA.profiles[list[j]],list[j])}
+  }
+  byId('rows').innerHTML = h;
+}
+
+function tick(i,on){
+  var key=DATA.profiles[i].key;
+  if(on){ticks[key]=true}else{delete ticks[key]}
+  refreshSelbar();
+}
+function tickAll(on){
+  var i; ticks={};
+  if(on){for(i=0;i<DATA.profiles.length;i++){ticks[DATA.profiles[i].key]=true}}
+  renderList(); refreshSelbar();
+}
+function clearTicks(){ticks={};byId('tickAll').checked=false;renderList();refreshSelbar()}
+function tickedKeys(){var out=[],k;for(k in ticks){if(ticks[k]){out.push(k)}}return out.join(SEP)}
+function tickedCount(){var n=0,k;for(k in ticks){if(ticks[k]){n++}}return n}
+function refreshSelbar(){
+  var n=tickedCount();
+  byId('selCount').innerHTML = n+(n===1?' profile selected':' profiles selected');
+  byId('selbar').className = (n>0 && page==='list') ? 'selbar on' : 'selbar';
+}
+function saveName(i,value){
+  var p=DATA.profiles[i];
+  if(!value || value===p.name){render();return}
+  var said=''; try{said=bridge().renameProfile(p.key,value)}catch(e){said='Rename failed: '+e.message}
+  pull(); if(said){setStatus(said)}
+}
+function saveSite(i,value){
+  var p=DATA.profiles[i];
+  if(value===p.site){return}
+  var said=''; try{said=bridge().setWebsite(p.key,value)}catch(e){said='Could not save that: '+e.message}
+  p.site=value; if(said){setStatus(said)}
+}
+
+/* ------------------------------------------------------------- sections -- */
+function sectionById(id){var i;for(i=0;i<DATA.sections.length;i++){if(DATA.sections[i].id===id){return DATA.sections[i]}}return null}
+function renderSections(){
+  var h='', i, j;
+  if(!DATA.sections.length){
+    h='<div class="blank"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"></rect><rect x="3" y="14" width="18" height="6" rx="2"></rect></svg>'+
+      '<p>No sections yet. Tick profiles under All profiles and press &ldquo;Put in a section&rdquo;.</p></div>';
+  }
+  for(i=0;i<DATA.sections.length;i++){
+    var s=DATA.sections[i], colour=GCOL[i%GCOL.length], open=s.members||[], parked=s.parkedList||[];
+    h += '<div class="row'+(s.id===pickedSection?' picked':'')+'">'+
+      '<div class="c-name"><span class="swatch" style="background:'+colour+'">'+esc((s.tag||s.name||'?').substring(0,1).toUpperCase())+'</span><span class="ell" style="font-weight:600">'+esc(s.name)+'</span></div>'+
+      '<div class="c-sect slim"><span class="tag">'+esc(s.tag)+'</span></div>'+
+      '<div class="c-stat slim">'+(s.closed
+          ? '<span class="pill" style="background:#1BA85C">'+esc(s.state)+'</span>'
+          : (s.live>0 ? '<span class="pill" style="background:'+colour+'" title="'+esc(s.state)+'">'+esc(s.live+' open')+'</span>'
+                      : '<span class="pill plain">Empty</span>'))+'</div>'+
+      '<div class="c-act sect">'+
+        (parked.length ? '<button class="textbtn go" onclick="openSection('+i+')">Open section</button>' : '')+
+        (open.length ? '<button class="textbtn" onclick="sact('+i+',\'closeSection\')">Close section</button>' : '')+
+        '<button class="textbtn" onclick="sact('+i+',\'renameSection\')">Rename</button>'+
+        '<button class="textbtn" onclick="sact('+i+',\'ungroupSection\')">Ungroup</button>'+
+        '<button class="textbtn" onclick="sact('+i+',\'deleteSection\')">Delete</button>'+
+      '</div></div>';
+    var total=open.length+parked.length, n=0;
+    if(!total){
+      h += '<div class="mrow empty last">Nothing in this section yet. Tick profiles under All profiles and press &ldquo;Put in a section&rdquo;.</div>'+
+           '<div class="mfoot"></div>';
+      continue;
+    }
+    for(j=0;j<open.length;j++,n++){
+      var m=open[j], k='o|'+m.key;
+      h += '<div class="mrow'+(n===total-1?' last':'')+'">'+
+           '<input type="checkbox"'+(memberOff[s.id+'|'+k]?'':' checked="checked"')+' onclick="memberTick('+i+',\''+jsq(k)+'\',this.checked)"/>'+
+           '<img class="av" src="'+m.thumb+'"/><span class="ell">'+esc(m.name)+'</span>'+
+           '<span class="msub">'+esc(m.site||'')+'</span>'+
+           '<button class="textbtn mbtn" title="Park this profile: it leaves Chrome with its tabs, cookies and logins kept" onclick="closeMember('+i+','+j+')">Close</button></div>';
+    }
+    for(j=0;j<parked.length;j++,n++){
+      var q=parked[j], pk='p|'+q.id;
+      h += '<div class="mrow parked'+(n===total-1?' last':'')+'">'+
+           '<input type="checkbox"'+(memberOff[s.id+'|'+pk]?'':' checked="checked"')+' onclick="memberTick('+i+',\''+jsq(pk)+'\',this.checked)"/>'+
+           '<img class="av" src="'+q.thumb+'"/><span class="ell">'+esc(q.name)+'</span>'+
+           '<span class="msub">Parked &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span>'+
+           '<button class="textbtn go mbtn" title="Bring this profile back into Chrome" onclick="openParked('+i+','+j+')">Open</button></div>';
+    }
+    h += '<div class="mfoot">'+
+         '<button class="textbtn go" onclick="runSection('+i+')">Open ticked</button>'+
+         '<span class="msel">'+(open.length?'Open profiles launch in Chrome. ':'')+(parked.length?'Parked ones come back with their tabs, cookies and logins.':'')+'</span></div>';
+  }
+  h += '<div class="newsect"><button class="textbtn" onclick="call(\'newSection\')">+ New section</button></div>';
+  byId('sectionRows').innerHTML=h;
+  renderSlots();
+  if(pickedSection){
+    var rows=byId('sectionRows').getElementsByTagName('div');
+    for(j=0;j<rows.length;j++){if(rows[j].className.indexOf('picked')>=0){rows[j].scrollIntoView();break}}
+    pickedSection='';
+  }
+}
+function stop(){if(window.event){window.event.cancelBubble=true}}
+function jsq(t){return String(t).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
+function memberTick(i,k,on){
+  var key=DATA.sections[i].id+'|'+k;
+  if(on){delete memberOff[key]}else{memberOff[key]=true}
+}
+function said(fn){var t='';try{t=fn()}catch(e){t='That did not work: '+e.message}pull();if(t){setStatus(t)}}
+function closeMember(i,j){var s=DATA.sections[i];said(function(){return bridge().closeMember(s.id,s.members[j].key)})}
+function openParked(i,j){var s=DATA.sections[i];said(function(){return bridge().reopenMembers(s.id,s.parkedList[j].id)})}
+function openSection(i){
+  var s=DATA.sections[i], ids=[], j;
+  for(j=0;j<s.parkedList.length;j++){ids.push(s.parkedList[j].id)}
+  said(function(){return bridge().reopenMembers(s.id,ids.join(SEP))});
+}
+// Ticked open profiles are launched; ticked parked ones are brought back.
+function runSection(i){
+  var s=DATA.sections[i], keys=[], ids=[], j;
+  for(j=0;j<s.members.length;j++){if(!memberOff[s.id+'|o|'+s.members[j].key]){keys.push(s.members[j].key)}}
+  for(j=0;j<s.parkedList.length;j++){if(!memberOff[s.id+'|p|'+s.parkedList[j].id]){ids.push(s.parkedList[j].id)}}
+  if(!keys.length && !ids.length){setStatus('Tick at least one profile first.');return}
+  var out=[];
+  try{
+    if(ids.length){var a=bridge().reopenMembers(s.id,ids.join(SEP));if(a){out.push(a)}}
+    if(keys.length){var b=bridge().openMembers(s.id,keys.join(SEP));if(b){out.push(b)}}
+  }catch(e){out.push('That did not work: '+e.message)}
+  pull(); if(out.length){setStatus(out.join('  '))}
+}
+function renderSlots(){
+  var h='', i;
+  for(i=0;i<DATA.slots.length;i++){
+    var s=DATA.slots[i];
+    h += '<div class="slotrow"><span class="no">'+s.slot+'</span><img src="'+s.thumb+'"/><span class="who">'+esc(s.wearers)+'</span></div>';
+  }
+  if(!DATA.slots.length){h='<p class="note">No custom pictures yet. Set one from the List tab.</p>'}
+  h += '<p class="note" style="margin:8px 0 0">'+esc(DATA.slotSummary||'')+'</p>';
+  byId('slotBody').innerHTML=h;
+}
+
+/* -------------------------------------------------------------- deleted -- */
+// A copy kept after a restore is not waiting to be restored - it is insurance
+// while Chrome proves it is holding on to the profile, so it says so plainly.
+function keptPill(d){
+  if(d.kept && d.live){
+    return '<span class="pill" style="background:#2BB3C0" title="The profile is back in Chrome and this copy is kept until you delete it. Open Chrome, check the profile is there, close Chrome and look again - then it is safe to delete.">Copy kept</span>';
+  }
+  if(d.kept){
+    return '<span class="pill warn" title="This copy was restored, but the profile is not in Chrome now. Chrome may have discarded it on shutdown. Restoring again is safe.">Restored, now missing</span>';
+  }
+  return d.complete
+    ? '<span class="pill" style="background:#1BA85C">Everything</span>'
+    : '<span class="pill plain">Tabs and logins</span>';
+}
+
+function renderDeleted(){
+  var h='', i;
+  if(!DATA.deleted.length){
+    h='<div class="blank"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"></path></svg>'+
+      '<p>Nothing deleted. Anything you remove lands here with its tabs, cookies and logins - '+
+      'including a profile you delete in Chrome itself.</p></div>';
+  }
+  for(i=0;i<DATA.deleted.length;i++){
+    var d=DATA.deleted[i];
+    h += '<div class="row">'+
+      '<div class="c-name"><img class="av" src="'+d.thumb+'"/>'+esc(d.name)+'</div>'+
+      '<div class="c-when quiet">'+esc(d.when)+'</div>'+
+      '<div class="c-size quiet">'+esc(d.size)+'</div>'+
+      '<div class="c-kept">'+keptPill(d)+'</div>'+
+      '<div class="c-act wider">'+
+        (d.kept
+          ? '<button class="textbtn go" onclick="dact('+i+',\'restoreDeleted\')">Restore again</button>'
+          : '<button class="textbtn go" onclick="dact('+i+',\'restoreDeleted\')">Restore</button>')+
+        '<button class="textbtn" onclick="dact('+i+',\'forgetDeleted\')">Delete forever</button>'+
+      '</div></div>';
+  }
+  byId('deletedRows').innerHTML=h;
+}
+
+/* ------------------------------------------------------ batch + settings -- */
+function setChromePath(path){byId('chromePath').value=path||'';byId('settingsPath').value=path||''}
+// Program.cs still reports three figures from the old window. Only the
+// profile count has a card now; the rest is read from the profile data.
+function setStats(profiles,extensions,shortcuts){
+  byId('statProfiles').innerHTML=profiles;
+}
+function setShortcutDefault(value){byId('shortcuts').checked=value;byId('settingsShortcuts').checked=value}
+function setExtensionUi(url,enabled){
+  byId('extensionUrl').value=url||'';byId('autoInstallExtension').checked=enabled;
+  byId('setupExtensionUrl').value=url||'';byId('setupAutoInstall').checked=enabled;
+}
+var emptyActivity='<div class="blank" style="padding:22px 10px"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg><p>No activity yet. Create your first batch to see it here.</p></div>';
+function clearActivity(){byId('activityList').innerHTML=emptyActivity}
+function addActivity(text,kind){
+  var list=byId('activityList'), blanks=list.getElementsByTagName('div'), i;
+  for(i=blanks.length-1;i>=0;i--){if(blanks[i].className.indexOf('blank')===0){blanks[i].parentNode.removeChild(blanks[i])}}
+  var cls='badge';
+  if(kind && kind.toLowerCase().indexOf('error')>=0){cls='badge error'}
+  else if(kind && kind.toLowerCase().indexOf('skip')>=0){cls='badge skipped'}
+  var row=document.createElement('div'); row.className='activity-row';
+  var left=document.createElement('span'); left.innerText=text;
+  var tag=document.createElement('em'); tag.className=cls; tag.style.fontStyle='normal'; tag.innerText=kind||'Done';
+  row.appendChild(left); row.appendChild(tag); list.appendChild(row);
+  list.scrollTop=list.scrollHeight;
+}
+function setRecent(){}
+var toastTimer=null;
+function setStatus(message){
+  var t=byId('toast');
+  // The toast is still how a message arrives, but it also stays in the line
+  // at the foot of the page, so a message is not lost by looking away.
+  if(message){say(message)}
+  if(!message){t.style.display='none';return}
+  t.innerText=message; t.style.display='block';
+  if(toastTimer){window.clearTimeout(toastTimer)}
+  toastTimer=window.setTimeout(function(){t.style.display='none'},9000);
+}
+function chooseChrome(){var c=bridge().chooseChrome();if(c){byId('chromePath').value=c;byId('settingsPath').value=c}}
+function chooseSettingsChrome(){var c=bridge().chooseChrome();if(c){byId('settingsPath').value=c}}
+function openSettings(){
+  byId('settingsPath').value=byId('chromePath').value;
+  byId('settingsShortcuts').checked=byId('shortcuts').checked;
+  byId('settingsOverlay').style.display='flex';
+}
+function saveSettings(){
+  var path=byId('settingsPath').value, shortcuts=byId('settingsShortcuts').checked;
+  byId('chromePath').value=path; byId('shortcuts').checked=shortcuts;
+  bridge().saveSettings(path,shortcuts);
+  closeOverlay('settingsOverlay');
+}
+function openExtensionsSetup(){
+  byId('setupExtensionUrl').value=byId('extensionUrl').value;
+  byId('setupAutoInstall').checked=byId('autoInstallExtension').checked;
+  byId('extensionsOverlay').style.display='flex';
+}
+function saveExtensionSettings(){
+  var url=byId('setupExtensionUrl').value, enabled=byId('setupAutoInstall').checked;
+  byId('extensionUrl').value=url; byId('autoInstallExtension').checked=enabled;
+  bridge().saveExtensionSettings(url,enabled);
+  closeOverlay('extensionsOverlay');
+}
+function nameLines(){
+  var raw=byId('profileNames').value.split('\n'), out=[], i;
+  for(i=0;i<raw.length;i++){if(raw[i].replace(/^\s+|\s+$/g,'').length>0){out.push(raw[i])}}
+  return out;
+}
+function updateCount(){
+  var n=nameLines().length;
+  byId('createBtn').innerHTML = n===0 ? 'Create profiles' : 'Create '+n+' profile'+(n===1?'':'s');
+}
+function createProfiles(){
+  if(nameLines().length===0){alert('Type at least one profile name, one per line.');return}
+  bridge().createNamed(byId('profileNames').value,byId('batchWebsite').value,
+    byId('shortcuts').checked,byId('continueSession').checked,
+    byId('autoInstallExtension').checked,byId('extensionUrl').value);
+}
+function openAdd(){byId('addName').value='';byId('addSite').value=byId('batchWebsite').value;byId('addOverlay').style.display='flex'}
+function addOne(){
+  var name=byId('addName').value.replace(/^\s+|\s+$/g,'');
+  if(!name){alert('Give the profile a name first.');return}
+  closeOverlay('addOverlay');
+  bridge().createNamed(name,byId('addSite').value,byId('shortcuts').checked,
+    byId('continueSession').checked,byId('autoInstallExtension').checked,byId('extensionUrl').value);
+}
+function openNumbered(){byId('numberedOverlay').style.display='flex';updateRange()}
+function updateRange(){
+  var a=parseInt(byId('first').value,10), b=parseInt(byId('last').value,10);
+  var pill=byId('countPill'), btn=byId('numberedBtn');
+  if(!pill||!btn){return}
+  if(!isNaN(a)&&!isNaN(b)&&a>=0&&b>=a&&b-a<=49){
+    var n=b-a+1;
+    pill.innerHTML=n+' profile'+(n===1?'':'s');
+    btn.innerHTML='Create '+n+' numbered profile'+(n===1?'':'s');
+  } else {
+    pill.innerHTML='Enter a range of up to 50';
+    btn.innerHTML='Create numbered profiles';
+  }
+}
+function createNumbered(){
+  var a=parseInt(byId('first').value,10), b=parseInt(byId('last').value,10);
+  if(isNaN(a)||isNaN(b)||a<0||b<a||b-a>49){alert('Enter a range of up to 50 numbers.');return}
+  var lines=[], n;
+  for(n=a;n<=b;n++){lines.push(String(n))}
+  closeOverlay('numberedOverlay');
+  bridge().createNamed(lines.join('\n'),byId('batchWebsite').value,
+    byId('shortcuts').checked,byId('continueSession').checked,
+    byId('autoInstallExtension').checked,byId('extensionUrl').value);
+}
+function initializeUi(path,profiles,extensions,shortcuts){
+  setChromePath(path);setStats(profiles,extensions,shortcuts);updateRange();updateCount();
+}
+function profilesChanged(){pull()}
+clearActivity();
+updateCount();
+go('overview');
+pull();
+</script>
+</body></html>

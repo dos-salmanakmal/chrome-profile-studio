@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace ChromeProfileStudio
+{
+    // ------------------------------------------------------------- taskbar --
+    // A running Chrome window's taskbar button shows the window's own icon,
+    // which Chrome always sets to its logo; the profile shows only as Chrome's
+    // small corner badge, drawn from Chrome's built-in art and never from the
+    // picture this app put in the Avatars folder. Google Profile.ico is used
+    // only once a window is pinned. Measured on this PC: a shortcut carrying
+    // the profile's window ID changes nothing, but sending the window a new
+    // icon from outside does. So while the app runs it watches for Chrome
+    // windows and gives each profile window its picture.
+    internal static class Taskbar
+    {
+        private const string IconFile = "Profile Studio Taskbar.ico";
+
+        // ------------------------------------------------- the picture file --
+        // The plain picture, kept in the profile folder so it goes wherever
+        // the profile goes and is gone when the profile is.
+        public static void Apply(ProfileEntry profile, string picturePath, bool force)
+        {
+            if (String.IsNullOrEmpty(picturePath) || !File.Exists(picturePath)) return;
+            if (!Directory.Exists(profile.FolderPath)) return;
+            string iconPath = Path.Combine(profile.FolderPath, IconFile);
+            if (!force && File.Exists(iconPath)) return;
+            using (Bitmap square = Pictures.LoadSquare(picturePath, 256))
+                IcoWriter.Save(square, iconPath);
+            Forget();
+        }
+
+        public static void Remove(ProfileEntry profile)
+        {
+            try
+            {
+                string iconPath = Path.Combine(profile.FolderPath, IconFile);
+                if (File.Exists(iconPath)) File.Delete(iconPath);
+            }
+            catch { }
+            Forget();
+        }
+
+        // Mirrors Chrome's GetProfileIdFromPath, checked against a real Chrome
+        // window: "Chrome.UserData.Profile9". The default profile of the
+        // default user-data folder is plain "Chrome"; any other is
+        // "<user data folder>.<profile folder>" keeping only letters, digits,
+        // '_' and '.'.
+        public static string AppIdFor(ProfileEntry profile)
+        {
+            string browser = BrowserModelId();
+            bool defaultRoot = String.Equals(
+                Path.GetFullPath(profile.UserDataDir).TrimEnd('\\'),
+                Path.GetFullPath(ChromeData.UserDataRoot).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            if (defaultRoot && String.Equals(profile.ProfileDir, "Default", StringComparison.OrdinalIgnoreCase))
+                return browser;
+
+            string joined = Path.GetFileName(profile.UserDataDir.TrimEnd('\\')) + "." + profile.ProfileDir;
+            var id = new StringBuilder();
+            foreach (char c in joined)
+                if ((c < 128 && Char.IsLetterOrDigit(c)) || c == '_' || c == '.') id.Append(c);
+
+            // Chrome caps the whole ID at 128 characters, split evenly.
+            const int perPart = 128 / 2 - 1;
+            if (browser.Length > perPart) browser = browser.Substring(0, perPart);
+            string suffix = id.Length > perPart ? id.ToString().Substring(0, perPart) : id.ToString();
+            return browser + "." + suffix;
+        }
+
+        private static string cachedBrowserId;
+
+        // "Chrome" for a system-wide install, "Chrome.<code>" for a per-user
+        // one. Read off Chrome's own Start Menu shortcut rather than guessed.
+        private static string BrowserModelId()
+        {
+            if (cachedBrowserId != null) return cachedBrowserId;
+            string found = null;
+            foreach (Environment.SpecialFolder place in new[]
+                { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+            {
+                string link = Path.Combine(Environment.GetFolderPath(place), "Google Chrome.lnk");
+                if (!File.Exists(link)) continue;
+                found = ReadAppId(link, IntPtr.Zero);
+                if (!String.IsNullOrEmpty(found)) break;
+            }
+            cachedBrowserId = String.IsNullOrEmpty(found) ? "Chrome" : found;
+            return cachedBrowserId;
+        }
+
+        // ------------------------------------------------------ the watcher --
+        private sealed class Wearing
+        {
+            public string IconPath;
+            public DateTime Written;
+            public Icon Big, Small;
+        }
+
+        private static System.Windows.Forms.Timer timer;
+        private static Dictionary<string, Wearing> byAppId;
+        private static DateTime mapBuilt = DateTime.MinValue;
+        private static readonly Dictionary<IntPtr, IntPtr> dressed = new Dictionary<IntPtr, IntPtr>();
+
+        // Called once from the UI thread; the window-property calls need STA.
+        public static void StartWatching()
+        {
+            if (timer != null) return;
+            timer = new System.Windows.Forms.Timer();
+            timer.Interval = 1500;
+            timer.Tick += delegate { try { Sweep(); } catch { } };
+            timer.Start();
+            try { Sweep(); } catch { }
+        }
+
+        // Picture changed, removed, or a profile came and went: rebuild the
+        // map on the next sweep, and re-dress every window.
+        public static void Forget() { mapBuilt = DateTime.MinValue; }
+
+        private static void Sweep()
+        {
+            if (byAppId == null || (DateTime.Now - mapBuilt).TotalSeconds > 15) BuildMap();
+            if (byAppId.Count == 0) { dressed.Clear(); return; }
+
+            var seen = new HashSet<IntPtr>();
+            EnumWindows(delegate (IntPtr hwnd, IntPtr unused)
+            {
+                if (!IsWindowVisible(hwnd)) return true;
+                var cls = new StringBuilder(64);
+                GetClassName(hwnd, cls, cls.Capacity);
+                if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+                if (GetWindow(hwnd, GW_OWNER) != IntPtr.Zero) return true;
+
+                string appId = ReadAppId(null, hwnd);
+                Wearing wear;
+                if (appId == null || !byAppId.TryGetValue(appId, out wear) || wear.Big == null) return true;
+                seen.Add(hwnd);
+
+                // Chrome may put its logo back (a theme change, a new window
+                // reusing the handle); the icon it holds now says so.
+                IntPtr current;
+                SendMessageTimeout(hwnd, WM_GETICON, (IntPtr)ICON_BIG, IntPtr.Zero, SMTO_ABORTIFHUNG, 200, out current);
+                IntPtr done;
+                if (current == wear.Big.Handle && dressed.TryGetValue(hwnd, out done) && done == wear.Big.Handle) return true;
+
+                IntPtr ignored;
+                SendMessageTimeout(hwnd, WM_SETICON, (IntPtr)ICON_BIG, wear.Big.Handle, SMTO_ABORTIFHUNG, 200, out ignored);
+                SendMessageTimeout(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, wear.Small.Handle, SMTO_ABORTIFHUNG, 200, out ignored);
+                dressed[hwnd] = wear.Big.Handle;
+                return true;
+            }, IntPtr.Zero);
+
+            foreach (IntPtr gone in new List<IntPtr>(dressed.Keys))
+                if (!seen.Contains(gone)) dressed.Remove(gone);
+        }
+
+        private static void BuildMap()
+        {
+            var old = byAppId ?? new Dictionary<string, Wearing>();
+            var map = new Dictionary<string, Wearing>(StringComparer.Ordinal);
+            foreach (ProfileEntry profile in ChromeData.ListAll())
+            {
+                string iconPath = Path.Combine(profile.FolderPath, IconFile);
+                if (!File.Exists(iconPath)) continue;
+                string appId = AppIdFor(profile);
+                DateTime written = File.GetLastWriteTimeUtc(iconPath);
+
+                Wearing wear;
+                if (old.TryGetValue(appId, out wear) && wear.IconPath == iconPath && wear.Written == written)
+                {
+                    map[appId] = wear;
+                    old.Remove(appId);
+                    continue;
+                }
+                wear = new Wearing { IconPath = iconPath, Written = written };
+                try
+                {
+                    // The icon handles must outlive this call: Chrome's window
+                    // keeps pointing at them for as long as it wears them.
+                    wear.Big = new Icon(iconPath, 32, 32);
+                    wear.Small = new Icon(iconPath, 16, 16);
+                }
+                catch { wear.Big = wear.Small = null; }
+                map[appId] = wear;
+            }
+            // Pictures that changed or went away. Their old handles are left
+            // alive on purpose: a window may still be showing one until the
+            // next sweep dresses it again, and destroying it would blank it.
+            byAppId = map;
+            mapBuilt = DateTime.Now;
+            dressed.Clear();
+        }
+
+        // ------------------------------------------------------ COM plumbing --
+        // A window's ID when hwnd is given, otherwise a shortcut file's.
+        private static string ReadAppId(string path, IntPtr hwnd)
+        {
+            IPropertyStore store = null;
+            try
+            {
+                Guid iid = typeof(IPropertyStore).GUID;
+                int hr = hwnd != IntPtr.Zero
+                    ? SHGetPropertyStoreForWindow(hwnd, ref iid, out store)
+                    : SHGetPropertyStoreFromParsingName(path, IntPtr.Zero, 0, ref iid, out store);
+                if (hr != 0 || store == null) return null;
+                var key = new PropertyKey(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5);
+                var value = new PropVariant();
+                if (store.GetValue(ref key, value) != 0) return null;
+                try { return value.AsString(); }
+                finally { value.Clear(); }
+            }
+            catch { return null; }
+            finally { if (store != null) Marshal.ReleaseComObject(store); }
+        }
+
+        private const int WM_GETICON = 0x007F, WM_SETICON = 0x0080, ICON_SMALL = 0, ICON_BIG = 1;
+        private const int SMTO_ABORTIFHUNG = 0x0002;
+        private const uint GW_OWNER = 4;
+
+        private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessageTimeout(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam,
+            int flags, int timeout, out IntPtr result);
+
+        [DllImport("shell32.dll")]
+        private static extern int SHGetPropertyStoreForWindow(IntPtr hwnd, ref Guid iid, out IPropertyStore store);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHGetPropertyStoreFromParsingName(string path, IntPtr bindContext,
+            int flags, ref Guid iid, out IPropertyStore store);
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct PropertyKey
+        {
+            public Guid FormatId;
+            public int PropertyId;
+            public PropertyKey(Guid formatId, int propertyId) { FormatId = formatId; PropertyId = propertyId; }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private sealed class PropVariant
+        {
+#pragma warning disable 169, 414, 649
+            public ushort Type;
+            private ushort reserved1, reserved2, reserved3;
+            public IntPtr Pointer;
+            private IntPtr extra;
+#pragma warning restore 169, 414, 649
+
+            public string AsString() { return Type == 31 ? Marshal.PtrToStringUni(Pointer) : null; }
+            public void Clear() { PropVariantClear(this); }
+
+            [DllImport("ole32.dll")]
+            private static extern int PropVariantClear([In, Out] PropVariant value);
+        }
+
+        [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IPropertyStore
+        {
+            [PreserveSig] int GetCount(out uint count);
+            [PreserveSig] int GetAt(uint index, out PropertyKey key);
+            [PreserveSig] int GetValue(ref PropertyKey key, [Out] PropVariant value);
+            [PreserveSig] int SetValue(ref PropertyKey key, [In] PropVariant value);
+            [PreserveSig] int Commit();
+        }
+    }
+}

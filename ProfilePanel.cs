@@ -1,0 +1,871 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+namespace ChromeProfileStudio
+{
+    // The profile list, the sections and the archive used to live in a second
+    // window of their own. They are now pages of the main window, drawn by
+    // ui.html, so this class is what that page talks to: it reads the state
+    // into one payload and performs the actions, keeping every confirmation
+    // and every safeguard the old window had.
+    internal sealed class ProfilePanel
+    {
+        private readonly Form owner;
+        private readonly Func<string> chromePath;
+        private List<ProfileEntry> rows = new List<ProfileEntry>();
+
+        internal ProfilePanel(Form window, Func<string> chromeExePath)
+        {
+            owner = window;
+            chromePath = chromeExePath;
+        }
+
+        private string ChromeExe
+        {
+            get
+            {
+                string path = chromePath == null ? null : chromePath();
+                if (String.IsNullOrEmpty(path)) path = ChromeData.FindChromeExe();
+                return path;
+            }
+        }
+
+        private bool ChromeReady()
+        {
+            string path = ChromeExe;
+            if (!String.IsNullOrEmpty(path) && File.Exists(path)) return true;
+            MessageBox.Show(owner, "Chrome was not found. Set the Chrome application in Settings first.",
+                "Chrome not found", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+
+        private static string Fail(string what, Exception error)
+        {
+            return "Could not " + what + ": " + error.Message;
+        }
+
+        // ------------------------------------------------------- the payload --
+        internal string Json()
+        {
+            var payload = new Dictionary<string, object>();
+            try
+            {
+                rows = ChromeData.ListAll();
+                string root = rows.Count > 0 ? rows[0].UserDataDir : "";
+
+                var profiles = new List<object>();
+                foreach (ProfileEntry profile in rows)
+                {
+                    ProfileNote note = AppRecord.For(profile.Key);
+                    Project project = Projects.ById(note.Project);
+                    var one = new Dictionary<string, object>();
+                    one["key"] = profile.Key;
+                    one["name"] = profile.Name;
+                    one["site"] = note.Website == null ? "" : note.Website;
+                    one["sect"] = project == null ? "" : project.Name;
+                    // Three states, because two are not enough: a profile can
+                    // have a picture remembered by this app while Chrome has it
+                    // back on a stock avatar, which is what happens when a
+                    // section reopens with no picture slot free. Saying
+                    // "Picture" then would contradict Chrome's own panel.
+                    string picture = "none";
+                    if (note.HasPicture)
+                        picture = AvatarCatalog.IsPictureIndex(profile.AvatarIndex) ? "on" : "waiting";
+                    one["pic"] = picture;
+                    one["slot"] = profile.AvatarIndex;
+                    one["folder"] = profile.FolderPath + "  -  " + AvatarCatalog.LabelForIndex(profile.AvatarIndex);
+                    one["thumb"] = DataUri(Thumbnail(profile));
+                    profiles.Add(one);
+                }
+                payload["profiles"] = profiles;
+
+                var sections = new List<object>();
+                foreach (Project project in Projects.All())
+                {
+                    List<ProfileEntry> live = Projects.Members(project, rows);
+                    List<ArchivedProfile> parked = Archive.InProject(project.Id);
+                    bool closed = live.Count == 0 && parked.Count > 0;
+
+                    var members = new List<object>();
+                    foreach (ProfileEntry profile in live)
+                    {
+                        var m = new Dictionary<string, object>();
+                        m["key"] = profile.Key;
+                        m["name"] = profile.Name;
+                        m["site"] = AppRecord.For(profile.Key).Website;
+                        m["thumb"] = DataUri(Thumbnail(profile));
+                        members.Add(m);
+                    }
+                    var sleeping = new List<object>();
+                    foreach (ArchivedProfile entry in parked)
+                    {
+                        var m = new Dictionary<string, object>();
+                        m["id"] = entry.Id;
+                        m["name"] = entry.Name;
+                        m["complete"] = entry.Complete;
+                        m["size"] = Archive.Humanise(entry.Bytes);
+                        m["thumb"] = DataUri(ArchivedThumbnail(entry));
+                        sleeping.Add(m);
+                    }
+
+                    var s = new Dictionary<string, object>();
+                    s["id"] = project.Id;
+                    s["name"] = project.Name;
+                    s["tag"] = project.Tag;
+                    s["example"] = Projects.NameIn(project, "Admin");
+                    s["live"] = live.Count;
+                    s["parked"] = parked.Count;
+                    s["closed"] = closed;
+                    s["state"] = closed ? parked.Count + " parked"
+                        : (live.Count == 0 ? "Empty"
+                        : (parked.Count > 0 ? live.Count + " open, " + parked.Count + " parked" : live.Count + " open"));
+                    s["members"] = members;
+                    s["parkedList"] = sleeping;
+                    sections.Add(s);
+                }
+                payload["sections"] = sections;
+
+                var gone = new List<object>();
+                foreach (ArchivedProfile entry in Archive.Deleted())
+                {
+                    // Back in Chrome, so not deleted. Its copy is cleared on
+                    // the next look; only a restore Chrome dropped shows here.
+                    if (Archive.RestoredIsLive(entry, rows)) continue;
+                    var d = new Dictionary<string, object>();
+                    d["id"] = entry.Id;
+                    d["name"] = entry.Name;
+                    d["when"] = entry.WhenLocal == DateTime.MinValue
+                        ? "" : entry.WhenLocal.ToString("d MMM yyyy, HH:mm", CultureInfo.CurrentCulture);
+                    d["size"] = Archive.Humanise(entry.Bytes);
+                    d["complete"] = entry.Complete;
+                    d["kept"] = entry.Restored;
+                    d["keptAs"] = entry.RestoredAs ?? "";
+                    // Not NameExists: a restored profile put back into a
+                    // section wears the tag, so its plain name matches nothing
+                    // and a kept copy would wrongly read as "now missing".
+                    d["live"] = entry.Restored && !String.IsNullOrEmpty(entry.RestoredAs) &&
+                        Archive.LooksLive(entry.RestoredAs, entry.BaseName, rows);
+                    d["thumb"] = DataUri(ArchivedThumbnail(entry));
+                    gone.Add(d);
+                }
+                payload["deleted"] = gone;
+
+                var slots = new List<object>();
+                string slotLine = "";
+                int withIcons = 0;
+                int freeSlots = 0;
+                if (rows.Count > 0)
+                {
+                    Dictionary<int, List<ProfileEntry>> map = Pictures.SlotMap(rows);
+                    var numbers = new List<int>(map.Keys);
+                    numbers.Sort();
+                    foreach (int slot in numbers)
+                    {
+                        var wearers = new List<string>();
+                        foreach (ProfileEntry p in map[slot])
+                            if (AppRecord.For(p.Key).HasPicture) wearers.Add(p.Name);
+                        if (wearers.Count == 0) continue;
+                        withIcons++;
+                        var item = new Dictionary<string, object>();
+                        item["slot"] = slot;
+                        item["wearers"] = String.Join(", ", wearers.ToArray());
+                        item["thumb"] = DataUri(SlotThumbnail(root, slot));
+                        slots.Add(item);
+                    }
+                    freeSlots = Pictures.WritableSlotCount(rows, root);
+                    slotLine = withIcons + " of " + AvatarCatalog.SlotCount + " icons in use  -  " + freeSlots + " slots free";
+                }
+                payload["slots"] = slots;
+                payload["slotSummary"] = slotLine;
+
+                // The Overview page carries four figures now, where the
+                // sidebar used to carry them. They are counted here so the
+                // cards can never disagree with the pages behind them.
+                payload["slotsUsed"] = withIcons;
+                payload["slotsFree"] = freeSlots;
+                payload["slotCount"] = AvatarCatalog.SlotCount;
+                payload["keptTotal"] = Archive.Humanise(Archive.TotalBytes());
+
+                // Counted the same way the Icons panel counts, so the two
+                // never contradict each other on screen.
+                payload["summary"] = String.Format(CultureInfo.CurrentCulture,
+                    "{0} profiles. {1} of Chrome's {2} picture slots carry an icon. Archive holds {3}.",
+                    rows.Count, withIcons, AvatarCatalog.SlotCount, Archive.Humanise(Archive.TotalBytes()));
+                payload["ok"] = true;
+            }
+            catch (Exception error)
+            {
+                payload["ok"] = false;
+                payload["summary"] = "Could not read your Chrome profiles: " + error.Message;
+                if (!payload.ContainsKey("profiles")) payload["profiles"] = new List<object>();
+                if (!payload.ContainsKey("sections")) payload["sections"] = new List<object>();
+                if (!payload.ContainsKey("deleted")) payload["deleted"] = new List<object>();
+                if (!payload.ContainsKey("slots")) payload["slots"] = new List<object>();
+                if (!payload.ContainsKey("slotSummary")) payload["slotSummary"] = "";
+                if (!payload.ContainsKey("slotsUsed")) payload["slotsUsed"] = 0;
+                if (!payload.ContainsKey("slotsFree")) payload["slotsFree"] = 0;
+                if (!payload.ContainsKey("slotCount")) payload["slotCount"] = AvatarCatalog.SlotCount;
+                if (!payload.ContainsKey("keptTotal")) payload["keptTotal"] = "0 KB";
+            }
+
+            var writer = new JavaScriptSerializer();
+            writer.MaxJsonLength = Int32.MaxValue;
+            writer.RecursionLimit = 512;
+            return writer.Serialize(payload);
+        }
+
+        // A profile deleted inside Chrome leaves nothing behind - no folder,
+        // no cache entry, no marker - so the only way to notice is to compare
+        // this app's own safety copies against what Chrome still lists. The
+        // old second window did that every time it was opened. With one window
+        // it has to happen whenever the page asks to look again, or a deletion
+        // made while the app sits open would not show up until a restart.
+        // The copier the last look started, if it has not finished.
+        private Thread copier;
+
+        internal string CatchUp()
+        {
+            try
+            {
+                // That copier may still be working from a list of profiles
+                // taken before this look. Sweeping across it is how a copy
+                // gets read while it is being written - and how a good copy
+                // was deleted - so this waits for it, briefly, never for ever.
+                if (copier != null && copier.IsAlive) { try { copier.Join(5000); } catch { } }
+
+                rows = ChromeData.ListAll();
+                Archive.RetireRestoredCopies(rows);
+                List<ArchivedProfile> rescued = Archive.CollectChromeSideDeletions(rows);
+
+                // Keep the copies current for next time, off this thread: it
+                // walks every profile and the window has to stay answering.
+                var snapshot = new List<ProfileEntry>(rows);
+                var worker = new Thread(delegate ()
+                {
+                    try { Archive.RefreshSafety(snapshot); }
+                    catch { }
+                });
+                worker.IsBackground = true;
+                worker.Start();
+                copier = worker;
+
+                if (rescued.Count == 0) return "";
+                var names = new List<string>();
+                foreach (ArchivedProfile entry in rescued) names.Add(entry.Name);
+                return (rescued.Count == 1 ? "1 profile was" : rescued.Count + " profiles were") +
+                    " deleted in Chrome: " + String.Join(", ", names.ToArray()) +
+                    ". Rescued onto the Deleted page, with tabs, cookies, logins, bookmarks and history.";
+            }
+            catch (Exception error)
+            {
+                return "Could not check for profiles deleted in Chrome: " + error.Message;
+            }
+        }
+
+        // ---------------------------------------------------------- lookups --
+        private ProfileEntry Find(string key)
+        {
+            foreach (ProfileEntry profile in rows)
+                if (String.Equals(profile.Key, key, StringComparison.OrdinalIgnoreCase)) return profile;
+            return ChromeData.Find(key);
+        }
+
+        private List<ProfileEntry> FindMany(string keys)
+        {
+            var picked = new List<ProfileEntry>();
+            if (String.IsNullOrEmpty(keys)) return picked;
+            foreach (string key in keys.Split('\u0001'))
+            {
+                if (key.Length == 0) continue;
+                ProfileEntry profile = Find(key);
+                if (profile != null) picked.Add(profile);
+            }
+            return picked;
+        }
+
+        private static List<ArchivedProfile> FindArchived(string ids)
+        {
+            var picked = new List<ArchivedProfile>();
+            if (String.IsNullOrEmpty(ids)) return picked;
+            foreach (string id in ids.Split('\u0001'))
+            {
+                if (id.Length == 0) continue;
+                ArchivedProfile entry = Archive.ById(id);
+                if (entry != null) picked.Add(entry);
+            }
+            return picked;
+        }
+
+        // --------------------------------------------------- profile actions --
+        internal string OpenProfile(string key)
+        {
+            ProfileEntry profile = Find(key);
+            if (profile == null) return "That profile is no longer there.";
+            if (!ChromeReady()) return "";
+            try
+            {
+                ChromeData.Launch(ChromeExe, profile, AppRecord.For(profile.Key).Website);
+                return "Opened " + profile.Name + ".";
+            }
+            catch (Exception error) { return Fail("open " + profile.Name, error); }
+        }
+
+        internal string OpenMany(string keys)
+        {
+            List<ProfileEntry> picked = FindMany(keys);
+            if (picked.Count == 0) return "Tick the profiles you want to open first.";
+            if (!ChromeReady()) return "";
+            int opened = 0;
+            foreach (ProfileEntry profile in picked)
+            {
+                try
+                {
+                    ChromeData.Launch(ChromeExe, profile, AppRecord.For(profile.Key).Website);
+                    opened++;
+                    Thread.Sleep(350);
+                }
+                catch { }
+            }
+            return opened + " of " + picked.Count + " profiles opened.";
+        }
+
+        internal string Rename(string key, string name)
+        {
+            ProfileEntry profile = Find(key);
+            if (profile == null) return "That profile is no longer there.";
+            name = (name ?? "").Trim();
+            if (name.Length == 0) return "A profile needs a name.";
+            if (name == profile.Name) return "";
+            if (!ChromeControl.EnsureClosed(owner, "renaming a profile")) return "";
+            try
+            {
+                // A profile in a section wears its tag, so the typed name is
+                // taken as the base and the tag is put back in front of it.
+                ProfileNote note = AppRecord.For(profile.Key);
+                Project project = Projects.ById(note.Project);
+                string full = project == null ? name : Projects.NameIn(project, name);
+                if (!String.Equals(full, profile.Name, StringComparison.CurrentCulture) && ChromeData.NameExists(full))
+                    return "Chrome already has a profile called \"" + full + "\".";
+                ChromeData.Rename(profile, full);
+                if (project != null)
+                {
+                    note.BaseName = name;
+                    AppRecord.Save();
+                }
+                return "Renamed to \"" + full + "\".";
+            }
+            catch (Exception error) { return Fail("rename that profile", error); }
+        }
+
+        internal string SetWebsite(string key, string website)
+        {
+            ProfileEntry profile = Find(key);
+            if (profile == null) return "That profile is no longer there.";
+            try
+            {
+                AppRecord.For(profile.Key).Website = (website ?? "").Trim();
+                AppRecord.Save();
+                return "Website saved for " + profile.Name + ".";
+            }
+            catch (Exception error) { return Fail("save that website", error); }
+        }
+
+        private static string lastPictureFolder;
+
+        private static string PictureFolder()
+        {
+            if (!String.IsNullOrEmpty(lastPictureFolder) && Directory.Exists(lastPictureFolder))
+                return lastPictureFolder;
+            try
+            {
+                string here = Path.GetDirectoryName(Application.ExecutablePath);
+                for (int step = 0; step < 4 && here != null; step++)
+                {
+                    string icons = Path.Combine(here, "Icons");
+                    if (Directory.Exists(icons)) return icons;
+                    here = Path.GetDirectoryName(here);
+                }
+            }
+            catch { }
+            return Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        }
+
+        internal string ChangePicture(string key)
+        {
+            ProfileEntry profile = Find(key);
+            if (profile == null) return "That profile is no longer there.";
+            if (!ChromeControl.EnsureClosed(owner, "changing a profile picture")) return "";
+            string startIn = PictureFolder();
+            using (var dialog = new OpenFileDialog())
+            {
+                dialog.Title = "Choose a picture for " + profile.Name;
+                dialog.Filter = "Pictures (*.png;*.ico;*.jpg;*.jpeg;*.bmp)|*.png;*.ico;*.jpg;*.jpeg;*.bmp";
+                if (Directory.Exists(startIn)) dialog.InitialDirectory = startIn;
+                if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
+                try { lastPictureFolder = Path.GetDirectoryName(dialog.FileName); }
+                catch { }
+                try
+                {
+                    ProfileEntry twin = Pictures.SlotTwin(profile, Pictures.Sha(dialog.FileName), rows);
+                    Pictures.ApplyPicture(profile, dialog.FileName, ChromeExe, rows);
+                    return twin == null
+                        ? "Picture set for " + profile.Name + "."
+                        : "Picture set for " + profile.Name + ", sharing the slot " + twin.Name + " already uses.";
+                }
+                catch (Exception error) { return Fail("set that picture", error); }
+            }
+        }
+
+        internal string RestorePicture(string key)
+        {
+            ProfileEntry profile = Find(key);
+            if (profile == null) return "That profile is no longer there.";
+            if (!ChromeControl.EnsureClosed(owner, "restoring a profile picture")) return "";
+            try
+            {
+                string outcome = Pictures.RestorePicture(profile, rows);
+                return String.IsNullOrEmpty(outcome) ? "Nothing to restore for " + profile.Name + "." : outcome;
+            }
+            catch (Exception error) { return Fail("restore that picture", error); }
+        }
+
+        // Delete destroys nothing: the profile is archived, and the Deleted
+        // page brings it back. So one plain confirmation, not two.
+        internal string DeleteProfile(string key)
+        {
+            ProfileEntry profile = Find(key);
+            if (profile == null) return "That profile is no longer there.";
+            if (!ChromeControl.EnsureClosed(owner, "deleting a profile")) return "";
+            DialogResult answer = MessageBox.Show(owner,
+                "Delete \"" + profile.Name + "\"?\r\n\r\n" +
+                "It leaves Chrome, but nothing is thrown away: its tabs, cookies, logins, bookmarks " +
+                "and history are kept on the Deleted page, where you can put it back at any time.",
+                "Delete profile", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return "";
+
+            try
+            {
+                string wasIn = AppRecord.For(profile.Key).Project;
+                List<string> shortcuts = Shell.ShortcutsFor(profile);
+                foreach (string path in shortcuts) Shell.RemoveShortcut(path);
+                Taskbar.Remove(profile);
+
+                ArchivedProfile entry = Archive.Park(profile, ArchivedProfile.ReasonDeleted, "", shortcuts.Count > 0);
+                return "\"" + entry.Name + "\" is on the Deleted page - " + Archive.Humanise(entry.Bytes) + " kept." +
+                    (String.IsNullOrEmpty(wasIn) ? "" : " It also left its section.");
+            }
+            catch (Exception error) { return Fail("delete " + profile.Name, error); }
+        }
+
+        // --------------------------------------------------- section actions --
+        internal string PutInSection(string keys)
+        {
+            List<ProfileEntry> picked = FindMany(keys);
+            if (picked.Count == 0) return "Tick the profiles you want in the section first.";
+            if (!ChromeControl.EnsureClosed(owner, "putting profiles into a section")) return "";
+
+            Project project = null;
+            using (var chooser = new ChooseSectionDialog(picked.Count, Projects.All()))
+            {
+                if (chooser.ShowDialog(owner) != DialogResult.OK) return "";
+                if (!chooser.WantsNew) project = chooser.Chosen;
+            }
+            if (project == null)
+            {
+                using (var dialog = new ProjectNameDialog("New section", null))
+                {
+                    if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
+                    project = Projects.Create(dialog.ProjectName, dialog.ShortTag, dialog.Format);
+                }
+            }
+            try
+            {
+                foreach (ProfileEntry profile in picked) Projects.Join(profile, project);
+                return picked.Count + (picked.Count == 1 ? " profile is" : " profiles are") +
+                    " now in \"" + project.Name + "\", named like " + Projects.NameIn(project, "Admin") + ".";
+            }
+            catch (Exception error) { return Fail("put the profiles in that section", error); }
+        }
+
+        internal string NewSection()
+        {
+            using (var dialog = new ProjectNameDialog("New section", null))
+            {
+                if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
+                Project project = Projects.Create(dialog.ProjectName, dialog.ShortTag, dialog.Format);
+                return "\"" + project.Name + "\" is ready. Tick profiles on the List page and press " +
+                    "Put in a section to fill it.";
+            }
+        }
+
+        internal string OpenMembers(string sectionId, string keys)
+        {
+            Project project = Projects.ById(sectionId);
+            if (project == null) return "That section is gone.";
+            return OpenMany(keys);
+        }
+
+        internal string CloseSection(string sectionId)
+        {
+            Project project = Projects.ById(sectionId);
+            if (project == null) return "That section is gone.";
+            List<ProfileEntry> members = Projects.Members(project, rows);
+            if (members.Count == 0)
+                return "\"" + project.Name + "\" has no open profiles in it.";
+            if (!ChromeControl.EnsureClosed(owner, "closing a section")) return "";
+
+            DialogResult answer = MessageBox.Show(owner,
+                "Close \"" + project.Name + "\"?\r\n\r\n" +
+                members.Count + " profiles leave Chrome and are parked with everything they hold - tabs, " +
+                "cookies, logins, bookmarks and history. Their picture slots go back into the pool, and the " +
+                "desktop shortcuts pointing at them are taken away.\r\n\r\n" +
+                "Reopen the section whenever you want them back.",
+                "Close section", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return "";
+
+            try
+            {
+                int parked = Projects.Close(project, rows);
+                return "\"" + project.Name + "\" is closed. " + parked + " profiles parked.";
+            }
+            catch (Exception error) { return Fail("close the section", error); }
+        }
+
+        // Parks one profile of a section. Nothing is lost and it comes back
+        // with Open, so there is no question to answer beyond closing Chrome.
+        internal string CloseMember(string sectionId, string key)
+        {
+            Project project = Projects.ById(sectionId);
+            if (project == null) return "That section is gone.";
+            ProfileEntry profile = null;
+            foreach (ProfileEntry member in Projects.Members(project, rows))
+                if (String.Equals(member.Key, key, StringComparison.OrdinalIgnoreCase)) profile = member;
+            if (profile == null) return "That profile is no longer open in this section.";
+            if (!ChromeControl.EnsureClosed(owner, "closing a profile")) return "";
+            try
+            {
+                Projects.CloseOne(project, profile);
+                return "\"" + profile.Name + "\" is parked in \"" + project.Name + "\", with tabs, cookies and logins kept.";
+            }
+            catch (Exception error) { return Fail("close " + profile.Name, error); }
+        }
+
+        internal string ReopenMembers(string sectionId, string ids)
+        {
+            Project project = Projects.ById(sectionId);
+            if (project == null) return "That section is gone.";
+            List<ArchivedProfile> chosen = FindArchived(ids);
+            if (chosen.Count == 0) return "Tick the profiles you want back first.";
+            if (!ChromeControl.EnsureClosed(owner, "reopening a section")) return "";
+
+            string root = rows.Count > 0 ? rows[0].UserDataDir : ChromeData.UserDataRoot;
+            ReopenPlan plan = Projects.Plan(project, chosen, rows, root);
+            if (plan.Short)
+            {
+                DialogResult answer = MessageBox.Show(owner,
+                    "This section needs " + plan.NewIconsNeeded + " picture slots, and only " +
+                    plan.SlotsFree + " are free.\r\n\r\n" +
+                    "Reopen anyway? " + String.Join(", ", plan.WithoutPicture.ToArray()) +
+                    " will come back without a picture. Everything else - tabs, cookies and logins - comes back " +
+                    "either way, and the picture is remembered so you can put it on once a slot frees up.\r\n\r\n" +
+                    "Choose No to close another section first.",
+                    "Not enough picture slots", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (answer != DialogResult.Yes) return "";
+            }
+            try
+            {
+                List<string> said = Projects.Reopen(project, chosen, ChromeExe);
+                return String.Join("  ", said.ToArray());
+            }
+            catch (Exception error) { return Fail("reopen the section", error); }
+        }
+
+        internal string RenameSection(string sectionId)
+        {
+            Project project = Projects.ById(sectionId);
+            if (project == null) return "That section is gone.";
+            using (var dialog = new ProjectNameDialog("Rename section", project))
+            {
+                if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
+                if (!ChromeControl.EnsureClosed(owner, "renaming a section")) return "";
+                try
+                {
+                    project.Name = dialog.ProjectName;
+                    project.Tag = dialog.ShortTag;
+                    project.Format = dialog.Format;
+                    Projects.Save();
+                    // Every open member wears the tag, so they all need renaming.
+                    foreach (ProfileEntry profile in Projects.Members(project, rows))
+                        ChromeData.Rename(profile, Projects.NameIn(project, Projects.BaseNameOf(profile)));
+                    return "Section is now \"" + project.Name + "\", with profiles named like " +
+                        Projects.NameIn(project, "Admin") + ".";
+                }
+                catch (Exception error) { return Fail("rename the section", error); }
+            }
+        }
+
+        internal string UngroupSection(string sectionId)
+        {
+            Project project = Projects.ById(sectionId);
+            if (project == null) return "That section is gone.";
+            List<ProfileEntry> members = Projects.Members(project, rows);
+            List<ArchivedProfile> parked = Archive.InProject(project.Id);
+            if (parked.Count > 0)
+            {
+                MessageBox.Show(owner,
+                    "\"" + project.Name + "\" still has " + parked.Count + " parked profiles.\r\n\r\n" +
+                    "Reopen the section first, so nothing is left stranded in the archive.",
+                    "Section still has data", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return "";
+            }
+            DialogResult answer = MessageBox.Show(owner,
+                "Ungroup \"" + project.Name + "\"?\r\n\r\n" +
+                (members.Count == 0
+                    ? "It is empty, so nothing else changes."
+                    : members.Count + " profiles stay exactly where they are. They just lose the \"" +
+                      project.Tag + ", \" in front of their names."),
+                "Ungroup section", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return "";
+
+            if (members.Count > 0 && !ChromeControl.EnsureClosed(owner, "ungrouping a section")) return "";
+            try
+            {
+                foreach (ProfileEntry profile in members) Projects.Leave(profile);
+                Projects.Remove(project);
+                return "\"" + project.Name + "\" is gone. Its profiles kept their data and their plain names.";
+            }
+            catch (Exception error) { return Fail("ungroup the section", error); }
+        }
+
+        // Clears a whole section out of Chrome so the next one can be tested,
+        // putting every profile on the Deleted page rather than destroying them.
+        internal string DeleteSection(string sectionId)
+        {
+            Project project = Projects.ById(sectionId);
+            if (project == null) return "That section is gone.";
+            List<ProfileEntry> members = Projects.Members(project, rows);
+            List<ArchivedProfile> parked = Archive.InProject(project.Id);
+            if (members.Count == 0 && parked.Count == 0) return UngroupSection(sectionId);
+            if (members.Count == 0)
+            {
+                MessageBox.Show(owner,
+                    "\"" + project.Name + "\" is closed: its " + parked.Count + " profiles are parked, not deleted.\r\n\r\n" +
+                    "Parked profiles are protected, so Delete leaves them alone. To delete them, reopen the " +
+                    "section first, then delete it.",
+                    "Section is parked", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return "";
+            }
+            if (!ChromeControl.EnsureClosed(owner, "deleting a section")) return "";
+
+            DialogResult answer = MessageBox.Show(owner,
+                "Delete the " + members.Count + " open profiles in \"" + project.Name + "\"?\r\n\r\n" +
+                "They leave Chrome and land on the Deleted page with their tabs, cookies, logins, bookmarks " +
+                "and history, ready to restore." +
+                (parked.Count > 0
+                    ? "\r\n\r\nIts " + parked.Count + " parked profiles are not touched: they stay in the section."
+                    : " The section disappears with them."),
+                "Delete section", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return "";
+
+            try
+            {
+                string name = project.Name;
+                int keptParked;
+                int sent = Projects.DeleteWholeSection(project, rows, out keptParked);
+                string said = sent + (sent == 1 ? " profile is" : " profiles are") + " waiting on the Deleted page.";
+                return keptParked > 0
+                    ? said + " \"" + name + "\" stays, holding its " + keptParked + " parked profiles."
+                    : "\"" + name + "\" is gone. " + said;
+            }
+            catch (Exception error) { return Fail("delete the section", error); }
+        }
+
+        // --------------------------------------------------- archive actions --
+        internal string RestoreDeleted(string id)
+        {
+            ArchivedProfile entry = Archive.ById(id);
+            if (entry == null) return "That archived profile is gone.";
+            if (!ChromeControl.EnsureClosed(owner, "restoring a profile")) return "";
+            DialogResult answer = MessageBox.Show(owner,
+                "Bring \"" + entry.Name + "\" back into Chrome?\r\n\r\n" +
+                (entry.Complete
+                    ? "Everything comes back: tabs, cookies, logins, bookmarks and history."
+                    : "This one was deleted inside Chrome, so only the safety copy exists: tabs, cookies, " +
+                      "logins, bookmarks and history come back, but not its extensions or the data websites " +
+                      "kept on this computer."),
+                "Restore profile", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return "";
+
+            string name = entry.Name;
+            if (ChromeData.NameExists(name))
+            {
+                string stem = name;
+                int n = 2;
+                while (ChromeData.NameExists(stem + " (" + n + ")")) n++;
+                DialogResult twin = MessageBox.Show(owner,
+                    "A profile called \"" + stem + "\" is already in Chrome.\r\n\r\n" +
+                    "Restoring this copy would leave you with two profiles wearing the same name, " +
+                    "which Chrome's panel gives you no way to tell apart.\r\n\r\n" +
+                    "Bring it back as \"" + stem + " (" + n + ")\" instead?",
+                    "That name is taken", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (twin != DialogResult.Yes) return "";
+                name = stem + " (" + n + ")";
+            }
+
+            try
+            {
+                ProfileEntry made = Archive.Bring(entry, name, null);
+                string note = "";
+                if (!String.IsNullOrEmpty(entry.PicturePath) && File.Exists(entry.PicturePath))
+                {
+                    try
+                    {
+                        Pictures.ApplyPicture(made, entry.PicturePath, ChromeExe, ChromeData.ListAll());
+                        note = " Its picture is back on.";
+                    }
+                    catch
+                    {
+                        note = " No picture slot was free, so it came back plain - the picture is remembered.";
+                    }
+                }
+                // The copy stays until the user says otherwise, so a profile
+                // Chrome later refuses to keep is not lost with it.
+                Archive.KeepAfterRestore(entry, name, made.Key);
+                return "\"" + name + "\" is back in Chrome." + note;
+            }
+            catch (Exception error) { return Fail("restore " + entry.Name, error); }
+        }
+
+        // The one thing here that cannot be undone, so it asks for the name.
+        internal string ForgetDeleted(string id)
+        {
+            ArchivedProfile entry = Archive.ById(id);
+            if (entry == null) return "That archived profile is gone.";
+            using (var dialog = new TypeNameDialog(entry.Name, Archive.Humanise(entry.Bytes)))
+            {
+                if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
+            }
+            try
+            {
+                string name = entry.Name;
+                Archive.Forget(entry);
+                return "\"" + name + "\" is gone for good.";
+            }
+            catch (Exception error) { return Fail("delete it", error); }
+        }
+
+        // -------------------------------------------------------- thumbnails --
+        private static string DataUri(Image picture)
+        {
+            if (picture == null) return "";
+            try
+            {
+                using (var memory = new MemoryStream())
+                {
+                    picture.Save(memory, System.Drawing.Imaging.ImageFormat.Png);
+                    return "data:image/png;base64," + Convert.ToBase64String(memory.ToArray());
+                }
+            }
+            catch { return ""; }
+            finally { picture.Dispose(); }
+        }
+
+        private static Image Thumbnail(ProfileEntry profile)
+        {
+            try
+            {
+                string file = AvatarCatalog.FileForIndex(profile.AvatarIndex);
+                if (file != null)
+                {
+                    string path = Path.Combine(Pictures.AvatarsFolder(profile.UserDataDir), file);
+                    if (File.Exists(path))
+                    {
+                        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read))
+                        using (Image source = Image.FromStream(stream))
+                            return RoundThumb(source, 44);
+                    }
+                }
+            }
+            catch { }
+            // The profile's own name, not the display name: every member of a
+            // section starts with the same tag, so the tag's letter tells you
+            // nothing about which profile you are looking at.
+            return PlaceholderThumb(Projects.BaseNameOf(profile), 44);
+        }
+
+        private static Image SlotThumbnail(string userDataDir, int slot)
+        {
+            try
+            {
+                string file = AvatarCatalog.FileForIndex(slot);
+                if (file != null && !String.IsNullOrEmpty(userDataDir))
+                {
+                    string path = Path.Combine(Pictures.AvatarsFolder(userDataDir), file);
+                    if (File.Exists(path))
+                    {
+                        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read))
+                        using (Image source = Image.FromStream(stream))
+                            return RoundThumb(source, 40);
+                    }
+                }
+            }
+            catch { }
+            return PlaceholderThumb("?", 40);
+        }
+
+        private static Image ArchivedThumbnail(ArchivedProfile entry)
+        {
+            try
+            {
+                if (!String.IsNullOrEmpty(entry.PicturePath) && File.Exists(entry.PicturePath))
+                    using (Bitmap square = Pictures.LoadSquare(entry.PicturePath, 88))
+                        return RoundThumb(square, 44);
+            }
+            catch { }
+            return PlaceholderThumb(String.IsNullOrEmpty(entry.BaseName) ? entry.Name : entry.BaseName, 44);
+        }
+
+        private static Image RoundThumb(Image source, int size)
+        {
+            var result = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(result))
+            using (var clip = new GraphicsPath())
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                clip.AddEllipse(0, 0, size - 1, size - 1);
+                g.SetClip(clip);
+                g.DrawImage(source, new Rectangle(0, 0, size, size));
+            }
+            return result;
+        }
+
+        private static Image PlaceholderThumb(string name, int size)
+        {
+            var result = new Bitmap(size, size);
+            using (Graphics g = Graphics.FromImage(result))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var brush = new SolidBrush(Color.FromArgb(237, 235, 254)))
+                    g.FillEllipse(brush, 0, 0, size - 1, size - 1);
+                string letter = String.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1).ToUpperInvariant();
+                using (var font = new Font(Skin.Face, size * 0.44f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var brush = new SolidBrush(Color.FromArgb(91, 71, 214)))
+                using (var format = new StringFormat())
+                {
+                    format.Alignment = StringAlignment.Center;
+                    format.LineAlignment = StringAlignment.Center;
+                    g.DrawString(letter, font, brush, new RectangleF(0, 0, size, size), format);
+                }
+            }
+            return result;
+        }
+    }
+}

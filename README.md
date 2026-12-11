@@ -1,0 +1,150 @@
+# Chrome Profile Studio
+
+Create, organise, picture, park and restore Chrome profiles from one Windows
+desktop app. One `.exe`, nothing to install, no Python.
+
+![Sections: each section's profiles, with open and close buttons](screenshots/sections.png)
+
+## Using it
+
+Download or build `Chrome Profile Studio.exe` and keep it in a folder with an
+`Icons` folder beside it:
+
+```
+Chrome Profile Studio\
+  Chrome Profile Studio.exe
+  Icons\            role pictures (.ico, and PNG\); the picture chooser opens here
+```
+
+Double-click the exe. The left bar has three pages: **Home**, **Profiles** and
+**Deleted**, plus **Settings**.
+
+### Home: create profiles
+
+![Home](screenshots/home.png)
+
+Type names, one per line, and one website for all of them. A line can have its
+own address:
+
+```
+Super Admin
+Admin | https://admin.example.com
+Account Owner
+```
+
+They are created as real Chrome profiles and appear in Chrome's own profile
+panel. Each gets *Continue where you left off* (on by default). Desktop
+shortcuts are optional.
+
+Also on Home:
+- **Numbered profiles**: a run of numbers (101, 102, ...), up to 50 at a time.
+- **Extensions setup**: a Chrome Web Store link to add an extension to new
+  profiles automatically.
+
+### Profiles: All profiles
+
+![All profiles](screenshots/profiles.png)
+
+Every profile in one list, grouped by section, picture or not at all. For each:
+open it at its website, rename it, set its website, change or restore its
+picture, or delete it. Tick several to open them together or put them in a
+section.
+
+### Profiles: Sections
+
+A section groups profiles for one piece of work, such as "STR Cleaning App" or
+"STR Phone App". Members carry the section's tag in their name. You choose the
+style: `Admin (Cleaning)`, `Cleaning, Admin`, `Cleaning - Admin` or plain.
+
+Each section lists its profiles underneath it:
+
+- **Close section** / **Open section** park or bring back the whole section.
+- **Close** / **Open** beside each profile do the same for one profile.
+- **Open ticked** launches the ticked open profiles and brings back the ticked
+  parked ones.
+- **Rename**, **Ungroup** and **Delete** act on the section.
+
+**Parking keeps everything.** A parked profile leaves Chrome with its tabs,
+cookies, logins, bookmarks and history kept, and frees its picture slot. It
+waits inside its section, never on the Deleted page. A section's **Delete**
+only deletes its open profiles; parked ones are left alone.
+
+The **Icons in use** panel shows which picture is on each of Chrome's slots and
+who wears it.
+
+### Deleted
+
+Only profiles you deleted appear here: from this app, or inside Chrome itself.
+Each keeps its tabs, cookies, logins, bookmarks and history and can be restored.
+**Delete forever** is the only thing that destroys data, and it asks you to
+type the profile's name.
+
+Chrome keeps nothing when it deletes a profile, so the app keeps a small safety
+copy of every profile in the background. A profile deleted in Chrome comes back
+with its tabs and logins, though not its extensions.
+
+## Pictures and the taskbar
+
+- Any PNG, ICO, JPG or BMP can be a profile's picture. It shows in Chrome's
+  profile menu and on desktop shortcuts.
+- **Taskbar:** while the app is running (minimised is fine), each open profile
+  window's taskbar button shows its picture. Chrome still draws its own small
+  badge in the corner, which no other program can change.
+- **Shared slots:** Chrome has 29 picture slots. Profiles using the same
+  picture file share one slot, so 29 means 29 different pictures, not 29
+  profiles.
+- If Chrome resets a picture, the app puts it back the next time it starts.
+
+## Things worth knowing
+
+- **Close Chrome** before creating, renaming, picturing, closing, reopening or
+  deleting. The app asks first and never closes Chrome behind your back.
+  Opening a profile does not need it.
+- **Pinned taskbar shortcuts** can keep an old icon until you unpin and pin
+  them again. That is Windows caching.
+
+## Where things are kept
+
+All of the app's own data is in `%LOCALAPPDATA%\ChromeProfileStudio`, outside
+OneDrive:
+
+| Folder / file | What it holds |
+| --- | --- |
+| `profiles.json` | Each profile's website, picture and section |
+| `projects.json` | The sections |
+| `Archive\` | Parked and deleted profiles, with their data |
+| `Safety\` | The background safety copies |
+
+Any Chrome file the app edits is backed up next to the original first.
+
+## Building from source
+
+Requirements: Windows 10 or later, Windows PowerShell 5.1 and .NET Framework
+4.x (both come with Windows), and Google Chrome.
+
+```powershell
+.\build.ps1            # builds dist\Chrome Bulk Profile Creator.exe
+.\build.ps1 -Publish   # also copies it to Desktop\Chrome Profile Icon Changer\Chrome Profile Studio.exe
+```
+
+`ui.html` is baked into the exe at build time, and `app.ico` becomes its icon.
+Build output (`dist\`) is not committed.
+
+| File | What it holds |
+| --- | --- |
+| `Program.cs` | Main window, the bridge to the HTML interface, profile creation |
+| `ui.html` | The whole interface (rendered by Internet Explorer 11, so no CSS grid or flex gap) |
+| `ProfilePanel.cs` | Profiles, Sections and Deleted pages: data and actions |
+| `ChromeEngine.cs` | Reading and writing Chrome's own files, creating profiles, `.ico` writing |
+| `ChromePictures.cs` | Picture slots, backups, desktop shortcuts, the app's own record |
+| `ChromeTaskbar.cs` | Putting each profile's picture on its taskbar button |
+| `ChromeProjects.cs` | Sections: members, naming, closing and reopening |
+| `ChromeArchive.cs` | Parked and deleted profiles, safety copies, rescues |
+| `ChromeDialogs.cs`, `ChromeButtons.cs` | Dialogs and buttons |
+
+`FEATURE-PLAN.md` records what was agreed and what was measured about Chrome's
+behaviour.
+
+## License
+
+No license has been chosen yet.
