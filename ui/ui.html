@@ -128,6 +128,9 @@ a{color:#7B68EE;text-decoration:none}
 .textbtn.go:hover{background:#6A57DD}
 .selbar{display:none;align-items:center;height:36px;padding:0 14px;background:#EDEBFE;border-bottom:1px solid #DDD8FB;color:#5B47D6;font-size:12px;font-weight:600}
 .selbar.on{display:flex}
+.selbar.idle{background:#FAFAFC;border-bottom-color:#EDEDF1;color:#6B6B85;font-weight:500}
+.selbar .textbtn[disabled]{opacity:.45;cursor:default}
+#selCount{min-width:150px}
 .selbar .textbtn{margin-left:8px}
 .blank{padding:46px 20px;text-align:center;color:#6B6B85}
 .blank p{margin:6px 0 0;font-size:13px}
@@ -275,6 +278,7 @@ body.dark .pill.plain{background:#24242F;border-color:#3A3A48;color:#B9B9CC}
 body.dark .pill.warn{background:#352A16;border-color:#5C4620;color:#F0C68A}
 body.dark .textbtn.go{background:#7B68EE;color:#FFFFFF;border-color:#7B68EE}
 body.dark .selbar{background:#2B2545;border-color:#3A3160;color:#A796FF}
+body.dark .selbar.idle{background:#1F1F28;border-color:#2C2C38;color:#A6A6BE}
 body.dark .ghead{background:#1F1F28;border-color:#2C2C38}
 body.dark .ghead:hover{background:#25253A}
 body.dark .ghead .gname{color:#E8E8F0}
@@ -331,9 +335,9 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
 
   <div class="selbar" id="selbar">
     <span id="selCount">0 selected</span>
-    <button class="textbtn go" onclick="runMany('openMany')">Open them</button>
-    <button class="textbtn" onclick="runMany('putInSection')">Put in a project</button>
-    <button class="textbtn" onclick="clearTicks()">Clear</button>
+    <button class="textbtn go" id="selOpen" onclick="runMany('openMany')">Open them</button>
+    <button class="textbtn" id="selPut" onclick="runMany('putInSection')">Put in a project</button>
+    <button class="textbtn" id="selClear" onclick="clearTicks()">Clear</button>
   </div>
 
   <!-- ------------------------------------------------------- overview -- -->
@@ -664,7 +668,7 @@ function parkedRowHtml(q,sectIndex,j,colour){
   return '<div class="row inproj parked" style="box-shadow:inset 3px 0 0 '+colour+'">'+
     '<div class="c-tick"></div>'+
     '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><span class="nmtext">'+esc(q.name)+'</span></div>'+
-    '<div class="c-site"><span class="parkinfo">Parked &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
+    '<div class="c-site"><span class="parkinfo">Closed &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
     '<div class="c-stat"><span class="picnone">&mdash;</span></div>'+
     '<div class="c-act"><button class="textbtn go" title="Bring this profile back into Chrome" onclick="openParked('+sectIndex+','+j+')">Open</button></div>'+
     '</div>';
@@ -679,9 +683,7 @@ function groupHeadHtml(id,cls,swatch,name,tag,meta,actions){
 }
 function toggleGroup(id){if(shut[id]){delete shut[id]}else{shut[id]=true}renderList()}
 function countText(open,parked){
-  var t=open+' open';
-  if(parked){t+=' &middot; '+parked+' parked'}
-  return t;
+  return open+' open &middot; '+parked+' closed';
 }
 function profileIndex(key){var i;for(i=0;i<DATA.profiles.length;i++){if(DATA.profiles[i].key===key){return i}}return -1}
 function renderList(){
@@ -745,8 +747,12 @@ function tickedKeys(){var out=[],k;for(k in ticks){if(ticks[k]){out.push(k)}}ret
 function tickedCount(){var n=0,k;for(k in ticks){if(ticks[k]){n++}}return n}
 function refreshSelbar(){
   var n=tickedCount();
-  byId('selCount').innerHTML = n+(n===1?' profile selected':' profiles selected');
-  byId('selbar').className = (n>0 && page==='list') ? 'selbar on' : 'selbar';
+  // The bar stays put on the Profiles page, so the list never jumps when a
+  // profile is ticked; its buttons only wake up once something is ticked.
+  byId('selCount').innerHTML = n ? n+(n===1?' profile selected':' profiles selected') : 'Tick profiles to act on them';
+  byId('selbar').className = page==='list' ? ('selbar on'+(n?'':' idle')) : 'selbar';
+  var ids=['selOpen','selPut','selClear'], i;
+  for(i=0;i<ids.length;i++){byId(ids[i]).disabled = !n}
 }
 function saveName(i,value){
   var p=DATA.profiles[i];
@@ -782,9 +788,9 @@ function paintNow(){
   for(i=0;i<DATA.profiles.length;i++){if(!DATA.profiles[i].sect){singles++}}
   var h='<div class="nowtop"><div><b>'+(open+parked)+'</b><span>Total</span></div>'+
         '<div class="open"><b>'+open+'</b><span>Open</span></div>'+
-        '<div class="park"><b>'+parked+'</b><span>Parked</span></div></div>';
+        '<div class="park"><b>'+parked+'</b><span>Closed</span></div></div>';
   h+='<button class="nowrow" onclick="openSingles()"><span class="swatch" style="background:#E9E9F0;color:#5A5A74;margin-right:9px">&middot;</span>'+
-     '<span class="ell">Single profiles</span><em>'+singles+' open</em></button>';
+     '<span class="ell">Single profiles</span><em>'+countText(singles,0)+'</em></button>';
   for(i=0;i<DATA.sections.length;i++){
     var s=DATA.sections[i];
     h+='<button class="nowrow" onclick="openSectionAt('+i+')"><span class="swatch" style="background:'+GCOL[i%GCOL.length]+';margin-right:9px">'+esc((s.tag||s.name||'?').substring(0,1).toUpperCase())+'</span>'+
