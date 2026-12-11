@@ -1,0 +1,50 @@
+name: Release
+
+# Push a tag like v1.2.0 and GitHub builds every Windows flavour and
+# publishes them as a release. Can also be run by hand from the Actions tab.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag to release, e.g. v1.0.1 (created if missing)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Windows PowerShell 5.1 and the .NET Framework compiler, the same
+      # tools the app is built with on a normal PC.
+      - name: Build and package
+        shell: powershell
+        run: .\package.ps1 -Version $env:TAG
+
+      - name: Write release notes
+        shell: powershell
+        run: |
+          $notes = Get-Content packaging\release-notes.md -Raw
+          $notes = $notes.Replace('{{TAG}}', $env:TAG).Replace('{{REPO}}', '${{ github.repository }}')
+          [IO.File]::WriteAllText("$PWD\release\notes.md", $notes)
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Chrome Profile Studio ${{ env.TAG }}
+          body_path: release/notes.md
+          make_latest: true
+          files: |
+            release/ChromeProfileStudio-win-x64.zip
+            release/ChromeProfileStudio-win-x86.zip
+            release/ChromeProfileStudio-win-arm64.zip
+            release/ChromeProfileStudio-win-x64.exe
+            release/SHA256SUMS.txt

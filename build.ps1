@@ -1,15 +1,23 @@
 ﻿param(
     # Dev builds stay in dist\ until they are tested. Pass -Publish to put the
     # app on the desktop where it is actually used.
-    [switch] $Publish
+    [switch] $Publish,
+    # Which Windows the exe targets. anycpu runs as 64-bit on 64-bit Windows,
+    # 32-bit on 32-bit Windows, and natively on ARM64 (.NET Framework 4.8.1).
+    [ValidateSet('anycpu', 'x64', 'x86')]
+    [string] $Platform = 'anycpu',
+    # Shown in the exe's Properties > Details. Release builds pass the tag.
+    [string] $Version = '1.0.0'
 )
 
 $ErrorActionPreference = 'Stop'
 
 $sourcePath = Join-Path $PSScriptRoot 'Program.cs'
 $htmlPath = Join-Path $PSScriptRoot 'ui.html'
-$outputDirectory = Join-Path $PSScriptRoot 'dist'
-$outputPath = Join-Path $outputDirectory 'Chrome Bulk Profile Creator.exe'
+$outputDirectory = Join-Path (Join-Path $PSScriptRoot 'dist') $Platform
+$outputPath = Join-Path $outputDirectory 'Chrome Profile Studio.exe'
+$numericVersion = ($Version -replace '^[vV]', '') -replace '[^0-9.].*$', ''
+if ($numericVersion -notmatch '^\d+(\.\d+){0,3}$') { throw "Version must look like 1.2.3, not '$Version'." }
 
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 
@@ -25,7 +33,21 @@ try {
     $stagedProgram = Join-Path $staging 'Program.cs'
     [System.IO.File]::WriteAllText($stagedProgram, $sourceText, (New-Object Text.UTF8Encoding($false)))
 
-    $sources = @($stagedProgram)
+    # Name, version and copyright for the exe's Properties > Details tab.
+    $stagedInfo = Join-Path $staging 'AssemblyInfo.cs'
+    $info = @(
+        'using System.Reflection;',
+        '[assembly: AssemblyTitle("Chrome Profile Studio")]',
+        '[assembly: AssemblyProduct("Chrome Profile Studio")]',
+        '[assembly: AssemblyDescription("Create, organise, picture, park and restore Chrome profiles.")]',
+        ('[assembly: AssemblyCopyright("Copyright (c) ' + (Get-Date).Year + ' Salman Akmal")]'),
+        ('[assembly: AssemblyVersion("' + $numericVersion + '")]'),
+        ('[assembly: AssemblyFileVersion("' + $numericVersion + '")]'),
+        ('[assembly: AssemblyInformationalVersion("' + ($Version -replace '^[vV]', '') + '")]')
+    )
+    [System.IO.File]::WriteAllLines($stagedInfo, $info, (New-Object Text.UTF8Encoding($false)))
+
+    $sources = @($stagedProgram, $stagedInfo)
     foreach ($name in @('ChromeEngine.cs', 'ChromePictures.cs', 'ChromeButtons.cs', 'ChromeArchive.cs', 'ChromeProjects.cs', 'ChromeDialogs.cs', 'ProfilePanel.cs', 'ChromeTaskbar.cs')) {
         $sources += (Join-Path $PSScriptRoot $name)
     }
@@ -50,7 +72,7 @@ try {
     if (-not (Test-Path $csc)) { throw "The C# compiler was not found at $csc" }
 
     $arguments = @('/nologo', '/target:winexe', '/optimize+', '/warnaserror+',
-                   ('/out:' + $outputPath))
+                   ('/platform:' + $Platform), ('/out:' + $outputPath))
     foreach ($reference in $references) { $arguments += ('/reference:' + $reference) }
 
     $iconPath = Join-Path $PSScriptRoot 'app.ico'

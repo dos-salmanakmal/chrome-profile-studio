@@ -63,7 +63,7 @@ namespace ChromeProfileStudio
 
         public StudioForm()
         {
-            Text = "Chrome Bulk Profile Creator"; StartPosition = FormStartPosition.CenterScreen;
+            Text = "Chrome Profile Studio"; StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None; ClientSize = new Size(1584, 938); MinimumSize = new Size(1280, 800); BackColor = bg;
             ForeColor = Color.FromArgb(231, 237, 248); Font = new Font("Segoe UI", 10f); Icon = CreateStudioIcon();
             BuildUi();
@@ -116,7 +116,7 @@ namespace ChromeProfileStudio
 
         private void BuildUi()
         {
-            Text = "Chrome Bulk Profile Creator"; StartPosition = FormStartPosition.CenterScreen;
+            Text = "Chrome Profile Studio"; StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None; ClientSize = new Size(1584, 938); MinimumSize = new Size(1280, 800);
             BackColor = Color.FromArgb(249, 248, 246); Font = new Font("Segoe UI", 10f);
             from = new TextBox { Text = "101" }; to = new TextBox { Text = "150" }; chromePath = new TextBox { Text = FindChrome() };
@@ -570,7 +570,7 @@ private static bool CleanupOwnedInstallPolicy()
             {
                 if (!CleanupOwnedInstallPolicy())
                 {
-                    MessageBox.Show(this, "Chrome Bulk Profile Creator has no legacy extension install policy to remove.", "No app policy found", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, "Chrome Profile Studio has no legacy extension install policy to remove.", "No app policy found", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 SetStatus("Policy removed. Restart Chrome to apply the change.");

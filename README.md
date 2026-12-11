@@ -3,6 +3,22 @@
 Create, organise, picture, park and restore Chrome profiles from one Windows
 desktop app. One `.exe`, nothing to install, no Python.
 
+## Download
+
+[![Download for Windows 64-bit](https://img.shields.io/badge/Download-Windows%2064--bit-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/dos-salmanakmal/chrome-profile-studio/releases/latest/download/ChromeProfileStudio-win-x64.zip)
+
+| Your Windows | One-click download |
+| --- | --- |
+| **64-bit** (most PCs) | [ChromeProfileStudio-win-x64.zip](https://github.com/dos-salmanakmal/chrome-profile-studio/releases/latest/download/ChromeProfileStudio-win-x64.zip) |
+| 32-bit | [ChromeProfileStudio-win-x86.zip](https://github.com/dos-salmanakmal/chrome-profile-studio/releases/latest/download/ChromeProfileStudio-win-x86.zip) |
+| ARM64 (Surface Pro X, Snapdragon laptops) | [ChromeProfileStudio-win-arm64.zip](https://github.com/dos-salmanakmal/chrome-profile-studio/releases/latest/download/ChromeProfileStudio-win-arm64.zip) |
+| Just the 64-bit exe | [ChromeProfileStudio-win-x64.exe](https://github.com/dos-salmanakmal/chrome-profile-studio/releases/latest/download/ChromeProfileStudio-win-x64.exe) |
+
+Unzip, open the **Chrome Profile Studio** folder, double-click the exe. All
+versions are on the [Releases page](https://github.com/dos-salmanakmal/chrome-profile-studio/releases).
+If Windows says *"Windows protected your PC"*, click **More info**, then
+**Run anyway**: the exe is not code-signed.
+
 ![Sections: each section's profiles, with open and close buttons](screenshots/sections.png)
 
 ## Using it
@@ -123,8 +139,18 @@ Requirements: Windows 10 or later, Windows PowerShell 5.1 and .NET Framework
 4.x (both come with Windows), and Google Chrome.
 
 ```powershell
-.\build.ps1            # builds dist\Chrome Bulk Profile Creator.exe
-.\build.ps1 -Publish   # also copies it to Desktop\Chrome Profile Icon Changer\Chrome Profile Studio.exe
+.\build.ps1                      # builds dist\anycpu\Chrome Profile Studio.exe
+.\build.ps1 -Platform x64        # or x86; -Version 1.2.3 sets the exe's version
+.\build.ps1 -Publish             # also copies it to Desktop\Chrome Profile Icon Changer
+.\package.ps1 -Version v1.2.3    # every flavour, zipped, in release\
+```
+
+**Releasing:** push a version tag and GitHub builds and publishes the release
+by itself (`.github/workflows/release.yml`):
+
+```powershell
+git tag v1.2.3
+git push origin v1.2.3
 ```
 
 `ui.html` is baked into the exe at build time, and `app.ico` becomes its icon.
