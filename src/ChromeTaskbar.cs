@@ -122,9 +122,11 @@ namespace ChromeProfileStudio
         private static void Sweep()
         {
             if (byAppId == null || (DateTime.Now - mapBuilt).TotalSeconds > 15) BuildMap();
-            if (byAppId.Count == 0) { dressed.Clear(); return; }
+            // Windows are looked at even when no profile has a picture: one
+            // that comes back with its picture must still be noticed.
 
             var seen = new HashSet<IntPtr>();
+            bool newcomer = false;
             EnumWindows(delegate (IntPtr hwnd, IntPtr unused)
             {
                 if (!IsWindowVisible(hwnd)) return true;
@@ -134,8 +136,17 @@ namespace ChromeProfileStudio
                 if (GetWindow(hwnd, GW_OWNER) != IntPtr.Zero) return true;
 
                 string appId = ReadAppId(null, hwnd);
+                if (appId == null) return true;
                 Wearing wear;
-                if (appId == null || !byAppId.TryGetValue(appId, out wear) || wear.Big == null) return true;
+                if (!byAppId.TryGetValue(appId, out wear))
+                {
+                    // A profile window the map has not met yet: one just
+                    // opened or brought back while Chrome runs. Look again
+                    // soon rather than leave it in Chrome's logo for 15 s.
+                    if (metWithout.Add(appId)) newcomer = true;
+                    return true;
+                }
+                if (wear.Big == null) return true;
                 seen.Add(hwnd);
 
                 // Chrome may put its logo back (a theme change, a new window
@@ -154,7 +165,14 @@ namespace ChromeProfileStudio
 
             foreach (IntPtr gone in new List<IntPtr>(dressed.Keys))
                 if (!seen.Contains(gone)) dressed.Remove(gone);
+
+            // Rebuilt and swept again at once. A window ID found
+            // without a picture is remembered, so a profile that has none
+            // (the plain Chrome one) does not keep the map rebuilding.
+            if (newcomer) { Forget(); Sweep(); }
         }
+
+        private static readonly HashSet<string> metWithout = new HashSet<string>(StringComparer.Ordinal);
 
         private static void BuildMap()
         {
@@ -190,6 +208,7 @@ namespace ChromeProfileStudio
             // next sweep dresses it again, and destroying it would blank it.
             byAppId = map;
             mapBuilt = DateTime.Now;
+            metWithout.RemoveWhere(map.ContainsKey);
             dressed.Clear();
         }
 

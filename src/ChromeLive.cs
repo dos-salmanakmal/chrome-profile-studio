@@ -191,6 +191,7 @@ namespace ChromeProfileStudio
             var psi = new ProcessStartInfo(chromeExe, args);
             psi.UseShellExecute = false;
             try { Process.Start(psi); } catch { }
+            Taskbar.Forget();   // so its window gets its picture straight away
         }
 
         // ------------------------------------------------------- the queue --
