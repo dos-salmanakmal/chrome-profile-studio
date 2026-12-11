@@ -594,3 +594,37 @@ which Chrome holds in memory and rewrites on exit, so a write made while it
 is running is simply thrown away. Every picture path in the app already goes
 through `ChromeControl.EnsureClosed` for this reason; the startup repair
 relies on the app usually being opened before Chrome.
+
+## Managing profiles with Chrome open: measurements (12 Dec 2026)
+
+Measured on a throwaway `--user-data-dir`, Chrome stable on Windows 10.
+
+1. **Live add works.** With Chrome running, a folder prepared with
+   `Preferences` (`profile.name`, `profile.avatar_index`, `exit_type`) and
+   opened with `--profile-directory` joins the running browser process within
+   5 s. Chrome writes the Local State entry itself, taking the name and avatar
+   from `Preferences`. (`is_using_default_avatar` came out true; it should be
+   set false.)
+2. **One profile can be freed alone.** Sending WM_CLOSE to just that profile's
+   windows (found by their AppUserModelID, `Chrome.<dir>.<Profile N>`) unloads
+   it: all 581 files unlocked and the folder could be moved within 1 s. The
+   other profile's window stayed open. Not yet measured: extensions or
+   background apps that keep a profile loaded, so the app must check the
+   folder is actually free before moving it.
+3. **A moved-away profile stays in Chrome's menu.** The Local State entry
+   remains while Chrome runs and after a restart. Opening it (the menu, or a
+   plain Chrome start when it is `last_used`) makes Chrome create a **blank
+   profile with the same name and avatar** in the old folder.
+4. **Local State cannot be edited while Chrome runs.** An edit made while Chrome
+   was idle was overwritten after 1 s and 13 s; Chrome rewrites the file
+   continually. Changes to it must wait until Chrome has exited.
+5. **Tabs survive closing one profile.** With "Continue where you left off"
+   written the way `SecurePrefs.SetRestoreLastSession` writes it, closing one
+   profile's window and reopening that profile brought its tab back (twice).
+   The same setting written without its MAC was silently dropped by Chrome.
+
+Consequences for the design: create and reopen can be fully live; close,
+park and delete can do their real work live but must queue the Local State
+removal for Chrome's exit, set `last_used` to a profile that still exists, and
+watch for a blank re-creation of a parked profile (then swap the real data
+back in instead of leaving the blank one).
