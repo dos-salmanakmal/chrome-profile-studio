@@ -244,29 +244,66 @@ namespace ChromeProfileStudio
             try { state = Jsn.Read(statePath); }
             catch { return list; }
             var cache = Jsn.Path(state, "profile", "info_cache");
+            // Changes waiting for Chrome to exit are part of the app's view.
+            bool main = !legacy && ChromeLive.IsMainRoot(userDataDir);
             foreach (var pair in cache)
             {
                 var info = pair.Value as Dictionary<string, object>;
                 if (info == null) continue;
                 if (!Directory.Exists(Path.Combine(userDataDir, pair.Key))) continue;
-                var entry = new ProfileEntry();
-                entry.UserDataDir = userDataDir;
-                entry.ProfileDir = pair.Key;
-                entry.Name = Jsn.Str(info, "name");
-                if (String.IsNullOrEmpty(entry.Name)) entry.Name = pair.Key;
-                entry.AvatarIndex = AvatarCatalog.IndexFromIconUrl(Jsn.Str(info, "avatar_icon"));
-                entry.Legacy = legacy;
-                entry.Website = AppRecord.For(entry.Key).Website;
-                list.Add(entry);
+                if (main && ChromeLive.IsRemoved(pair.Key)) continue;
+                string name = Jsn.Str(info, "name");
+                int avatar = AvatarCatalog.IndexFromIconUrl(Jsn.Str(info, "avatar_icon"));
+                if (main) ChromeLive.Overlay(pair.Key, ref name, ref avatar);
+                list.Add(MakeEntry(userDataDir, pair.Key, name, avatar, legacy));
+            }
+            if (main)
+            {
+                foreach (string dir in ChromeLive.Added())
+                {
+                    if (cache.ContainsKey(dir) || !Directory.Exists(Path.Combine(userDataDir, dir))) continue;
+                    string name = dir;
+                    int avatar = -1;
+                    ChromeLive.Overlay(dir, ref name, ref avatar);
+                    list.Add(MakeEntry(userDataDir, dir, name, avatar, false));
+                }
             }
             return list;
         }
 
+        private static ProfileEntry MakeEntry(string userDataDir, string dir, string name, int avatar, bool legacy)
+        {
+            var entry = new ProfileEntry();
+            entry.UserDataDir = userDataDir;
+            entry.ProfileDir = dir;
+            entry.Name = String.IsNullOrEmpty(name) ? dir : name;
+            entry.AvatarIndex = avatar;
+            entry.Legacy = legacy;
+            entry.Website = AppRecord.For(entry.Key).Website;
+            return entry;
+        }
+
         public static string NextProfileDirName(string userDataDir)
         {
+            // A folder name Chrome still lists (a profile parked while Chrome
+            // runs keeps its entry until Chrome exits) is never handed out
+            // again: Chrome would pair the new folder with the old entry.
+            var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string statePath = LocalStatePath(userDataDir);
+                if (File.Exists(statePath))
+                    foreach (string key in Jsn.Path(Jsn.Read(statePath), "profile", "info_cache").Keys) listed.Add(key);
+            }
+            catch { }
             int n = 1;
-            while (Directory.Exists(Path.Combine(userDataDir, "Profile " + n.ToString(CultureInfo.InvariantCulture)))) n++;
-            return "Profile " + n.ToString(CultureInfo.InvariantCulture);
+            while (true)
+            {
+                string candidate = "Profile " + n.ToString(CultureInfo.InvariantCulture);
+                if (!Directory.Exists(Path.Combine(userDataDir, candidate)) && !listed.Contains(candidate) &&
+                    !ChromeLive.IsQueued(candidate)) return candidate;
+                n++;
+            }
         }
 
         public static bool NameExists(string name)
@@ -290,7 +327,10 @@ namespace ChromeProfileStudio
             string dirName = NextProfileDirName(root);
             string folder = Path.Combine(root, dirName);
             Directory.CreateDirectory(folder);
+            bool live = ChromeLive.IsMainRoot(root) && ChromeLive.MainRunning();
 
+            if (live) ChromeLive.QueueAdd(dirName, name, avatarIndex);
+            else {
             var state = Jsn.Read(statePath);
             var cache = Jsn.Path(state, "profile", "info_cache");
             var info = new Dictionary<string, object>();
@@ -316,11 +356,16 @@ namespace ChromeProfileStudio
             if (!order.Contains(dirName)) order.Add(dirName);
             profileRoot["profiles_order"] = order.ToArray();
             Jsn.Write(statePath, state);
+            }
 
+            // Chrome reads the name and picture from here when it takes in a
+            // profile it was not told about.
             var prefs = new Dictionary<string, object>();
             var prefProfile = Jsn.Child(prefs, "profile");
             prefProfile["name"] = name;
             prefProfile["avatar_index"] = avatarIndex;
+            prefProfile["using_default_name"] = false;
+            prefProfile["using_default_avatar"] = false;
             // Without this Chrome shows the "didn't shut down correctly" bar.
             prefProfile["exit_type"] = "Normal";
             Jsn.Write(Path.Combine(folder, "Preferences"), prefs);
@@ -337,20 +382,25 @@ namespace ChromeProfileStudio
 
         public static void SetAvatarIndex(ProfileEntry profile, int avatarIndex)
         {
-            string statePath = LocalStatePath(profile.UserDataDir);
-            BackUpOnce(statePath);
-            var state = Jsn.Read(statePath);
-            var info = Jsn.Path(state, "profile", "info_cache", profile.ProfileDir);
-            info["avatar_icon"] = AvatarCatalog.IconUrl(avatarIndex);
-            info["use_gaia_picture"] = false;
-            info["is_using_default_avatar"] = false;
-            Jsn.Write(statePath, state);
+            if (LiveFor(profile)) ChromeLive.QueueSet(profile.ProfileDir, null, avatarIndex);
+            else
+            {
+                string statePath = LocalStatePath(profile.UserDataDir);
+                BackUpOnce(statePath);
+                var state = Jsn.Read(statePath);
+                var info = Jsn.Path(state, "profile", "info_cache", profile.ProfileDir);
+                info["avatar_icon"] = AvatarCatalog.IconUrl(avatarIndex);
+                info["use_gaia_picture"] = false;
+                info["is_using_default_avatar"] = false;
+                Jsn.Write(statePath, state);
+            }
 
             string prefPath = Path.Combine(profile.FolderPath, "Preferences");
             if (File.Exists(prefPath))
             {
                 var prefs = Jsn.Read(prefPath);
                 Jsn.Child(prefs, "profile")["avatar_index"] = avatarIndex;
+                Jsn.Child(prefs, "profile")["using_default_avatar"] = false;
                 Jsn.Write(prefPath, prefs);
             }
             profile.AvatarIndex = avatarIndex;
@@ -358,20 +408,25 @@ namespace ChromeProfileStudio
 
         public static void Rename(ProfileEntry profile, string name)
         {
-            string statePath = LocalStatePath(profile.UserDataDir);
-            BackUpOnce(statePath);
-            var state = Jsn.Read(statePath);
-            var info = Jsn.Path(state, "profile", "info_cache", profile.ProfileDir);
-            info["name"] = name;
-            info["shortcut_name"] = name;
-            info["is_using_default_name"] = false;
-            Jsn.Write(statePath, state);
+            if (LiveFor(profile)) ChromeLive.QueueSet(profile.ProfileDir, name, -1);
+            else
+            {
+                string statePath = LocalStatePath(profile.UserDataDir);
+                BackUpOnce(statePath);
+                var state = Jsn.Read(statePath);
+                var info = Jsn.Path(state, "profile", "info_cache", profile.ProfileDir);
+                info["name"] = name;
+                info["shortcut_name"] = name;
+                info["is_using_default_name"] = false;
+                Jsn.Write(statePath, state);
+            }
 
             string prefPath = Path.Combine(profile.FolderPath, "Preferences");
             if (File.Exists(prefPath))
             {
                 var prefs = Jsn.Read(prefPath);
                 Jsn.Child(prefs, "profile")["name"] = name;
+                Jsn.Child(prefs, "profile")["using_default_name"] = false;
                 Jsn.Write(prefPath, prefs);
             }
             profile.Name = name;
@@ -390,6 +445,7 @@ namespace ChromeProfileStudio
         // Archiving copies the folder first, then calls this, then removes it.
         public static void Forget(ProfileEntry profile)
         {
+            if (LiveFor(profile)) { ChromeLive.QueueRemove(profile.ProfileDir); return; }
             string statePath = LocalStatePath(profile.UserDataDir);
             BackUpOnce(statePath);
             var state = Jsn.Read(statePath);
@@ -410,6 +466,13 @@ namespace ChromeProfileStudio
             if (String.Equals(Jsn.Str(profileRoot, "last_used"), profile.ProfileDir, StringComparison.Ordinal))
                 profileRoot.Remove("last_used");
             Jsn.Write(statePath, state);
+        }
+
+        // True when this profile's Chrome is running, so Local State edits
+        // must wait in ChromeLive's queue until it exits.
+        private static bool LiveFor(ProfileEntry profile)
+        {
+            return !profile.Legacy && ChromeLive.IsMainRoot(profile.UserDataDir) && ChromeLive.MainRunning();
         }
 
         public static void Delete(ProfileEntry profile)

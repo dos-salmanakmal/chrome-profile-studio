@@ -519,16 +519,17 @@ namespace ChromeProfileStudio
             List<ProfileEntry> members = Projects.Members(project, rows);
             if (members.Count == 0)
                 return "\"" + project.Name + "\" has no open profiles in it.";
-            if (!ChromeControl.EnsureClosed(owner, "closing a project")) return "";
-
+            bool chromeOpen = ChromeLive.MainRunning();
             DialogResult answer = MessageBox.Show(owner,
                 "Close \"" + project.Name + "\"?\r\n\r\n" +
                 members.Count + " profiles leave Chrome and are parked with everything they hold - tabs, " +
                 "cookies, logins, bookmarks and history. Their picture slots go back into the pool, and the " +
                 "desktop shortcuts pointing at them are taken away.\r\n\r\n" +
+                (chromeOpen ? "Chrome can stay open: only this project's windows close. " : "") +
                 "Reopen the project whenever you want them back.",
                 "Close project", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return "";
+            if (!ChromeLive.FreeProfiles(owner, members, "closing \"" + project.Name + "\"", false)) return "";
 
             try
             {
@@ -548,7 +549,7 @@ namespace ChromeProfileStudio
             foreach (ProfileEntry member in Projects.Members(project, rows))
                 if (String.Equals(member.Key, key, StringComparison.OrdinalIgnoreCase)) profile = member;
             if (profile == null) return "That profile is no longer open in this project.";
-            if (!ChromeControl.EnsureClosed(owner, "closing a profile")) return "";
+            if (!ChromeLive.FreeProfiles(owner, new List<ProfileEntry> { profile }, "closing \"" + profile.Name + "\"", true)) return "";
             try
             {
                 Projects.CloseOne(project, profile);
@@ -563,7 +564,7 @@ namespace ChromeProfileStudio
             if (project == null) return "That project is gone.";
             List<ArchivedProfile> chosen = FindArchived(ids);
             if (chosen.Count == 0) return "Tick the profiles you want back first.";
-            if (!ChromeControl.EnsureClosed(owner, "reopening a project")) return "";
+            // Chrome can stay open: each profile is opened as it comes back.
 
             string root = rows.Count > 0 ? rows[0].UserDataDir : ChromeData.UserDataRoot;
             ReopenPlan plan = Projects.Plan(project, chosen, rows, root);

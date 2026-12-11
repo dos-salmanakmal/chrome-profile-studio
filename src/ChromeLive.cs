@@ -1,0 +1,521 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Management;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace ChromeProfileStudio
+{
+    // -------------------------------------------------- Chrome left open --
+    // Working on profiles while the rest of Chrome keeps running. Measured on
+    // a throwaway Chrome (docs/FEATURE-PLAN.md, 12 Dec 2026):
+    //   - closing just one profile's windows unloads it, and its folder is
+    //     free within a second, while every other profile stays open;
+    //   - a running Chrome takes in a prepared profile folder opened with
+    //     --profile-directory, reading its name and picture from Preferences;
+    //   - Chrome rewrites Local State every few seconds, so an edit made to it
+    //     while Chrome runs is lost. Those edits wait here, in a queue, and
+    //     are written the moment Chrome exits;
+    //   - a profile moved out while Chrome runs stays in Chrome's menu, and
+    //     opening it from there makes Chrome build a blank one in its place.
+    //     The watcher spots that and puts the real profile back.
+    internal static class ChromeLive
+    {
+        // ---------------------------------------------- is the main Chrome on --
+        // Only the Chrome that uses the normal User Data folder counts: a
+        // Numbered-profile Chrome has its own Local State and is left alone.
+        private static DateTime checkedAt = DateTime.MinValue;
+        private static List<int> lastPids = new List<int>();
+
+        public static List<int> MainChromePids()
+        {
+            if ((DateTime.UtcNow - checkedAt).TotalMilliseconds < 800) return new List<int>(lastPids);
+            var pids = new List<int>();
+            try
+            {
+                if (Process.GetProcessesByName("chrome").Length > 0)
+                {
+                    using (var query = new ManagementObjectSearcher(
+                        "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'chrome.exe'"))
+                    {
+                        foreach (ManagementObject process in query.Get())
+                        {
+                            string line = Convert.ToString(process["CommandLine"]) ?? "";
+                            if (line.IndexOf("--type=", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                            if (UsesMainFolder(line)) pids.Add(Convert.ToInt32(process["ProcessId"]));
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Without the process list, assume the worst: Chrome is open.
+                foreach (Process process in Process.GetProcessesByName("chrome")) pids.Add(process.Id);
+            }
+            lastPids = pids;
+            checkedAt = DateTime.UtcNow;
+            return new List<int>(pids);
+        }
+
+        public static bool MainRunning() { return MainChromePids().Count > 0; }
+
+        public static void Recheck() { checkedAt = DateTime.MinValue; }
+
+        private static bool UsesMainFolder(string commandLine)
+        {
+            const string flag = "--user-data-dir=";
+            int at = commandLine.IndexOf(flag, StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return IsMainRoot(DefaultRoot());
+            string rest = commandLine.Substring(at + flag.Length).TrimStart();
+            string dir;
+            if (rest.StartsWith("\""))
+            {
+                int end = rest.IndexOf('"', 1);
+                dir = end > 0 ? rest.Substring(1, end - 1) : rest.Substring(1);
+            }
+            else
+            {
+                int end = rest.IndexOf(" --", StringComparison.Ordinal);
+                dir = end > 0 ? rest.Substring(0, end) : rest;
+            }
+            return IsMainRoot(dir.Trim());
+        }
+
+        private static string DefaultRoot()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Google", "Chrome", "User Data");
+        }
+
+        public static bool IsMainRoot(string userDataDir)
+        {
+            try
+            {
+                return String.Equals(Path.GetFullPath(userDataDir).TrimEnd('\\'),
+                    Path.GetFullPath(ChromeData.UserDataRoot).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        // ------------------------------------------------ freeing profiles --
+        // Closes the Chrome windows of just these profiles and waits until
+        // Chrome has let go of their folders. Everything else stays open.
+        // ask=false when the caller has already said the windows will close.
+        public static bool FreeProfiles(IWin32Window owner, List<ProfileEntry> profiles, string because, bool ask)
+        {
+            if (profiles.Count == 0 || !MainRunning()) return true;
+
+            var windows = new List<IntPtr>();
+            var named = new List<string>();
+            foreach (ProfileEntry profile in profiles)
+            {
+                List<IntPtr> own = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile));
+                if (own.Count > 0) named.Add(profile.Name);
+                windows.AddRange(own);
+            }
+
+            if (windows.Count > 0 && ask)
+            {
+                DialogResult answer = MessageBox.Show(owner,
+                    "Chrome is open. For " + because + ", the Chrome " +
+                    (windows.Count == 1 ? "window" : "windows") + " of " + Names(named) + " will close now.\r\n\r\n" +
+                    "Every other profile stays open. Their tabs come back when they reopen, but anything " +
+                    "half-typed into a page in those windows is lost.",
+                    "Close those windows?", MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
+                if (answer != DialogResult.OK) return false;
+            }
+            foreach (IntPtr window in windows) Taskbar.CloseWindow(window);
+
+            DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+            while (true)
+            {
+                bool done = true;
+                foreach (ProfileEntry profile in profiles)
+                    if (Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile)).Count > 0 || !FolderFree(profile.FolderPath))
+                    { done = false; break; }
+                if (done) return true;
+                if (DateTime.UtcNow > deadline) break;
+                Application.DoEvents();
+                Thread.Sleep(250);
+            }
+
+            var held = new List<string>();
+            foreach (ProfileEntry profile in profiles)
+                if (!FolderFree(profile.FolderPath)) held.Add(profile.Name);
+            MessageBox.Show(owner,
+                "Chrome is still holding " + Names(held.Count > 0 ? held : named) + " even with " +
+                (held.Count == 1 ? "its" : "their") + " windows closed. Usually an extension or app that keeps " +
+                "running in the background does that.\r\n\r\nNothing was changed. Close Chrome completely and try again.",
+                "Chrome still has it open", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
+
+        // Free means Chrome holds none of its files. A loaded profile keeps
+        // well over a hundred of them locked.
+        public static bool FolderFree(string folder)
+        {
+            if (!Directory.Exists(folder)) return true;
+            try
+            {
+                foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+                {
+                    try { using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) { } }
+                    catch (FileNotFoundException) { }
+                    catch (DirectoryNotFoundException) { }
+                    catch (IOException) { return false; }
+                    catch (UnauthorizedAccessException) { }
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static string Names(List<string> names)
+        {
+            if (names.Count == 0) return "those profiles";
+            var quoted = new List<string>();
+            foreach (string name in names) quoted.Add("\"" + name + "\"");
+            if (quoted.Count == 1) return quoted[0];
+            return String.Join(", ", quoted.GetRange(0, quoted.Count - 1).ToArray()) + " and " + quoted[quoted.Count - 1];
+        }
+
+        // Opens a profile so its last session comes back, the way clicking it
+        // in Chrome's menu would. No --new-window: that skips the restore.
+        public static void Launch(string chromeExe, ProfileEntry profile)
+        {
+            if (String.IsNullOrEmpty(chromeExe) || !File.Exists(chromeExe)) return;
+            string args = "--user-data-dir=\"" + profile.UserDataDir + "\" --profile-directory=\"" + profile.ProfileDir +
+                          "\" --no-first-run --no-default-browser-check";
+            var psi = new ProcessStartInfo(chromeExe, args);
+            psi.UseShellExecute = false;
+            try { Process.Start(psi); } catch { }
+        }
+
+        // ------------------------------------------------------- the queue --
+        // What Chrome's list still has to be told, by profile folder. Kept on
+        // disk, so a change made before the app closes is still written when
+        // Chrome next exits and the app is running.
+        private sealed class Pending
+        {
+            public bool Remove;
+            public bool Add;
+            public string Name;
+            public int Avatar = -1;
+            public string ArchiveId = "";
+        }
+
+        private static string pathOverride;
+        private static Dictionary<string, Pending> queue;
+
+        public static string FilePath
+        {
+            get
+            {
+                if (pathOverride != null) return pathOverride;
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ChromeProfileStudio", "chrome-pending.json");
+            }
+            set { pathOverride = value; queue = null; }
+        }
+
+        private static Dictionary<string, Pending> Queue()
+        {
+            if (queue != null) return queue;
+            queue = new Dictionary<string, Pending>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    var root = Jsn.Read(FilePath);
+                    foreach (var pair in Jsn.Child(root, "profiles"))
+                    {
+                        var values = pair.Value as Dictionary<string, object>;
+                        if (values == null) continue;
+                        var item = new Pending();
+                        item.Remove = Jsn.Int(values, "remove", 0) == 1;
+                        item.Add = Jsn.Int(values, "add", 0) == 1;
+                        item.Name = values.ContainsKey("name") ? Jsn.Str(values, "name") : null;
+                        item.Avatar = Jsn.Int(values, "avatar", -1);
+                        item.ArchiveId = Jsn.Str(values, "archive") ?? "";
+                        queue[pair.Key] = item;
+                    }
+                }
+            }
+            catch { }
+            return queue;
+        }
+
+        private static void SaveQueue()
+        {
+            try
+            {
+                var profiles = new Dictionary<string, object>();
+                foreach (var pair in Queue())
+                {
+                    var values = new Dictionary<string, object>();
+                    values["remove"] = pair.Value.Remove ? 1 : 0;
+                    values["add"] = pair.Value.Add ? 1 : 0;
+                    if (pair.Value.Name != null) values["name"] = pair.Value.Name;
+                    values["avatar"] = pair.Value.Avatar;
+                    values["archive"] = pair.Value.ArchiveId ?? "";
+                    profiles[pair.Key] = values;
+                }
+                var root = new Dictionary<string, object>();
+                root["profiles"] = profiles;
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                if (profiles.Count == 0) { if (File.Exists(FilePath)) File.Delete(FilePath); }
+                else Jsn.Write(FilePath, root);
+            }
+            catch { }
+        }
+
+        private static Pending Slot(string dir)
+        {
+            Pending item;
+            if (!Queue().TryGetValue(dir, out item)) { item = new Pending(); Queue()[dir] = item; }
+            return item;
+        }
+
+        public static int PendingCount { get { return Queue().Count; } }
+
+        public static void QueueRemove(string dir)
+        {
+            Pending item = Slot(dir);
+            item.Remove = true; item.Add = false; item.Name = null; item.Avatar = -1;
+            SaveQueue();
+        }
+
+        // Ties a removal to the archived copy, so a blank re-creation by
+        // Chrome can be swapped for the real profile.
+        public static void LinkArchive(string dir, string archiveId)
+        {
+            Pending item;
+            if (!Queue().TryGetValue(dir, out item) || !item.Remove) return;
+            item.ArchiveId = archiveId ?? "";
+            SaveQueue();
+        }
+
+        public static void QueueAdd(string dir, string name, int avatar)
+        {
+            Pending item = Slot(dir);
+            item.Remove = false; item.Add = true; item.Name = name; item.Avatar = avatar; item.ArchiveId = "";
+            SaveQueue();
+        }
+
+        public static void QueueSet(string dir, string name, int avatar)
+        {
+            Pending item = Slot(dir);
+            item.Remove = false;
+            if (name != null) item.Name = name;
+            if (avatar >= 0) item.Avatar = avatar;
+            SaveQueue();
+        }
+
+        public static bool IsRemoved(string dir)
+        {
+            Pending item;
+            return Queue().TryGetValue(dir, out item) && item.Remove;
+        }
+
+        public static bool IsQueued(string dir) { return Queue().ContainsKey(dir); }
+
+        // The app's own view: what Chrome's list will say once the queue is in.
+        public static void Overlay(string dir, ref string name, ref int avatar)
+        {
+            Pending item;
+            if (!Queue().TryGetValue(dir, out item) || item.Remove) return;
+            if (item.Name != null) name = item.Name;
+            if (item.Avatar >= 0) avatar = item.Avatar;
+        }
+
+        public static List<string> Added()
+        {
+            var list = new List<string>();
+            foreach (var pair in Queue()) if (pair.Value.Add) list.Add(pair.Key);
+            return list;
+        }
+
+        // Writes the queue into Local State. Only ever with the main Chrome
+        // shut: a running Chrome would throw the edit away within seconds.
+        public static bool Apply()
+        {
+            if (Queue().Count == 0) return false;
+            Recheck();
+            if (MainRunning()) return false;
+
+            string root = ChromeData.UserDataRoot;
+            string statePath = Path.Combine(root, "Local State");
+            if (!File.Exists(statePath)) { Queue().Clear(); SaveQueue(); return true; }
+            ChromeData.BackUpOnce(statePath);
+            var state = Jsn.Read(statePath);
+            var profileRoot = Jsn.Child(state, "profile");
+            var cache = Jsn.Child(profileRoot, "info_cache");
+            var order = new List<object>();
+            object orderValue;
+            if (profileRoot.TryGetValue("profiles_order", out orderValue))
+            {
+                var existing = orderValue as object[];
+                if (existing != null) order.AddRange(existing);
+                else { var asList = orderValue as System.Collections.ArrayList; if (asList != null) foreach (object o in asList) order.Add(o); }
+            }
+
+            foreach (var pair in Queue())
+            {
+                string dir = pair.Key;
+                Pending item = pair.Value;
+                string folder = Path.Combine(root, dir);
+                if (item.Remove)
+                {
+                    cache.Remove(dir);
+                    order.RemoveAll(delegate(object o) { return String.Equals(Convert.ToString(o), dir, StringComparison.OrdinalIgnoreCase); });
+                    // A blank profile Chrome built in the old folder and the
+                    // watcher could not swap back: recycled, never deleted.
+                    if (Directory.Exists(folder)) { try { Recycle.Directory(folder); } catch { } }
+                    continue;
+                }
+                if (!Directory.Exists(folder)) continue;
+                var info = Jsn.Child(cache, dir);
+                if (item.Name != null)
+                {
+                    info["name"] = item.Name;
+                    info["shortcut_name"] = item.Name;
+                    info["is_using_default_name"] = false;
+                }
+                if (item.Avatar >= 0)
+                {
+                    info["avatar_icon"] = AvatarCatalog.IconUrl(item.Avatar);
+                    info["use_gaia_picture"] = false;
+                    info["is_using_default_avatar"] = false;
+                }
+                if (item.Add)
+                {
+                    if (!info.ContainsKey("background_apps")) info["background_apps"] = false;
+                    bool listed = false;
+                    foreach (object o in order) if (String.Equals(Convert.ToString(o), dir, StringComparison.OrdinalIgnoreCase)) listed = true;
+                    if (!listed) order.Add(dir);
+                }
+            }
+            profileRoot["profiles_order"] = order.ToArray();
+
+            // Chrome starts in the last profile used. If that one is gone it
+            // would rebuild it blank, so point it at one that still exists.
+            string lastUsed = Jsn.Str(profileRoot, "last_used");
+            if (!String.IsNullOrEmpty(lastUsed) && (!cache.ContainsKey(lastUsed) || !Directory.Exists(Path.Combine(root, lastUsed))))
+            {
+                profileRoot.Remove("last_used");
+                foreach (object o in order)
+                {
+                    string dir = Convert.ToString(o);
+                    if (cache.ContainsKey(dir) && Directory.Exists(Path.Combine(root, dir))) { profileRoot["last_used"] = dir; break; }
+                }
+            }
+            object activeValue;
+            if (profileRoot.TryGetValue("last_active_profiles", out activeValue))
+            {
+                var kept = new List<object>();
+                var active = activeValue as object[];
+                if (active != null)
+                    foreach (object o in active)
+                        if (cache.ContainsKey(Convert.ToString(o))) kept.Add(o);
+                profileRoot["last_active_profiles"] = kept.ToArray();
+            }
+
+            Jsn.Write(statePath, state);
+            Queue().Clear();
+            SaveQueue();
+            return true;
+        }
+
+        // ----------------------------------------------------- the watcher --
+        // Raised on the UI thread with a line for the status bar.
+        public static event Action<string> Changed;
+
+        private static System.Windows.Forms.Timer timer;
+        private static string chromeExe;
+        private static readonly Dictionary<string, DateTime> lastTry = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static bool busy;
+
+        public static void StartWatching(string exe)
+        {
+            chromeExe = exe;
+            if (timer != null) return;
+            timer = new System.Windows.Forms.Timer();
+            timer.Interval = 2000;
+            timer.Tick += delegate { Tick(); };
+            timer.Start();
+            Tick();
+        }
+
+        public static void SetChromeExe(string exe) { chromeExe = exe; }
+
+        private static void Tick()
+        {
+            if (busy || Queue().Count == 0) return;
+            busy = true;
+            try
+            {
+                Recheck();
+                if (!MainRunning())
+                {
+                    if (Apply()) Raise("Chrome closed, so its profile list was brought up to date.");
+                    return;
+                }
+                foreach (var pair in new List<KeyValuePair<string, Pending>>(Queue()))
+                {
+                    if (!pair.Value.Remove) continue;
+                    string folder = Path.Combine(ChromeData.UserDataRoot, pair.Key);
+                    if (!Directory.Exists(folder)) continue;
+                    DateTime last;
+                    if (lastTry.TryGetValue(pair.Key, out last) && (DateTime.UtcNow - last).TotalSeconds < 10) continue;
+                    lastTry[pair.Key] = DateTime.UtcNow;
+                    string said = Reclaim(pair.Key, pair.Value.ArchiveId);
+                    if (!String.IsNullOrEmpty(said)) Raise(said);
+                }
+            }
+            catch { }
+            finally { busy = false; }
+        }
+
+        private static void Raise(string line)
+        {
+            Action<string> handler = Changed;
+            if (handler != null) { try { handler(line); } catch { } }
+        }
+
+        // Chrome rebuilt a closed profile as a blank one, because someone
+        // opened it from Chrome's menu. Swap the real one back in: close the
+        // blank window, put the parked data in its place and open it again.
+        private static string Reclaim(string dir, string archiveId)
+        {
+            ArchivedProfile entry = Archive.ById(archiveId);
+            if (entry == null || entry.Restored || !Directory.Exists(entry.FolderPath)) return null;
+            Project project = Projects.ById(entry.Project);
+            if (project == null) return null;
+
+            var blank = new ProfileEntry();
+            blank.UserDataDir = ChromeData.UserDataRoot;
+            blank.ProfileDir = dir;
+            blank.Name = entry.Name;
+            foreach (IntPtr window in Taskbar.WindowsWithAppId(Taskbar.AppIdFor(blank))) Taskbar.CloseWindow(window);
+
+            DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!FolderFree(blank.FolderPath))
+            {
+                if (DateTime.UtcNow > deadline) return null;      // try again on a later tick
+                Application.DoEvents();
+                Thread.Sleep(250);
+            }
+            try { Directory.Delete(blank.FolderPath, true); }
+            catch { return null; }
+
+            Queue().Remove(dir);
+            SaveQueue();
+            List<string> said = Projects.Reopen(project, new List<ArchivedProfile> { entry }, chromeExe, dir);
+            Taskbar.Forget();
+            return "\"" + entry.Name + "\" was opened from Chrome's menu, so it was brought back from \"" +
+                   project.Name + "\" with its tabs and logins." + (said.Count > 1 ? "  " + said[0] : "");
+        }
+    }
+}

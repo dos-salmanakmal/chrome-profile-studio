@@ -193,6 +193,51 @@ namespace ChromeProfileStudio
             dressed.Clear();
         }
 
+        // ------------------------------------------- one profile's windows --
+        // The visible Chrome windows that belong to one profile, found by the
+        // window ID Chrome gives each profile.
+        public static List<IntPtr> WindowsWithAppId(string appId)
+        {
+            var found = new List<IntPtr>();
+            EnumWindows(delegate (IntPtr hwnd, IntPtr unused)
+            {
+                if (!IsWindowVisible(hwnd)) return true;
+                var cls = new StringBuilder(64);
+                GetClassName(hwnd, cls, cls.Capacity);
+                if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+                if (GetWindow(hwnd, GW_OWNER) != IntPtr.Zero) return true;
+                if (String.Equals(ReadAppId(null, hwnd), appId, StringComparison.Ordinal)) found.Add(hwnd);
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+
+        // Every Chrome window owned by these processes.
+        public static List<IntPtr> WindowsOfProcesses(ICollection<int> pids)
+        {
+            var found = new List<IntPtr>();
+            EnumWindows(delegate (IntPtr hwnd, IntPtr unused)
+            {
+                if (!IsWindowVisible(hwnd)) return true;
+                var cls = new StringBuilder(64);
+                GetClassName(hwnd, cls, cls.Capacity);
+                if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+                if (GetWindow(hwnd, GW_OWNER) != IntPtr.Zero) return true;
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pids.Contains((int)pid)) found.Add(hwnd);
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+
+        // The same as clicking the window's X: Chrome saves its tabs first.
+        public static void CloseWindow(IntPtr hwnd) { PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
+
+        private const int WM_CLOSE = 0x0010;
+        [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
         // ------------------------------------------------------ COM plumbing --
         // A window's ID when hwnd is given, otherwise a shortcut file's.
         private static string ReadAppId(string path, IntPtr hwnd)

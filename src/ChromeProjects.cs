@@ -345,8 +345,18 @@ namespace ChromeProfileStudio
         // Brings the chosen profiles back, with their icons where that is free.
         public static List<string> Reopen(Project project, List<ArchivedProfile> chosen, string chromeExe)
         {
+            return Reopen(project, chosen, chromeExe, null);
+        }
+
+        // With Chrome running, each profile is opened as it comes back: that
+        // is how the running Chrome takes it in (it reads the name and the
+        // picture from the profile's own Preferences).
+        public static List<string> Reopen(Project project, List<ArchivedProfile> chosen, string chromeExe, string intoDir)
+        {
             var said = new List<string>();
             var plain = new List<string>();
+            var opened = new List<ProfileEntry>();
+            bool live = ChromeLive.MainRunning();
 
             foreach (ArchivedProfile entry in chosen)
             {
@@ -362,7 +372,7 @@ namespace ChromeProfileStudio
                     said.Add("A profile called \"" + stem + "\" was already open, so this one came back as \"" + name + "\".");
                 }
                 ProfileEntry made;
-                try { made = Archive.Bring(entry, name, null); }
+                try { made = Archive.Bring(entry, name, null, intoDir); }
                 catch (Exception error) { said.Add("Could not bring back " + entry.Name + ": " + error.Message); continue; }
 
                 if (!String.IsNullOrEmpty(entry.PicturePath) && File.Exists(entry.PicturePath))
@@ -385,7 +395,11 @@ namespace ChromeProfileStudio
                 // Not Forget: see ArchivedProfile.Restored. The copy stays,
                 // hidden, until the app next sees the profile in Chrome.
                 Archive.KeepAfterRestore(entry, name, made.Key);
+                opened.Add(made);
             }
+
+            if (live)
+                foreach (ProfileEntry made in opened) ChromeLive.Launch(chromeExe, made);
 
             said.Add(chosen.Count == 1 ? "1 profile is back." : chosen.Count + " profiles are back.");
             if (plain.Count > 0)

@@ -139,33 +139,37 @@ namespace ChromeProfileStudio
     {
         public static bool IsRunning()
         {
-            try { return Process.GetProcessesByName("chrome").Length > 0; }
-            catch { return false; }
+            // Only the Chrome on the normal User Data folder: a Numbered-profile
+            // Chrome keeps its own list and never needs closing for these.
+            ChromeLive.Recheck();
+            return ChromeLive.MainRunning();
         }
 
         // Chrome rewrites its state files when it closes, so every change the
         // app makes has to happen with Chrome shut. Never closes it silently.
         public static bool EnsureClosed(IWin32Window owner, string because)
         {
-            if (!IsRunning()) return true;
+            if (!IsRunning()) { ChromeLive.Apply(); return true; }
             DialogResult answer = MessageBox.Show(owner,
                 "Chrome is open, and " + because + " only works while it is closed.\r\n\r\n" +
                 "Close Chrome now and continue?\r\n\r\n" +
                 "Your tabs come back when Chrome reopens, but anything half-typed into a page will be lost.",
                 "Chrome needs to close", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return false;
-            return CloseChrome();
+            if (!CloseChrome()) return false;
+            // Anything still waiting for Chrome to exit goes in before the
+            // caller makes its own change.
+            ChromeLive.Apply();
+            return true;
         }
 
         public static bool CloseChrome()
         {
             try
             {
-                foreach (Process process in Process.GetProcessesByName("chrome"))
-                {
-                    try { if (process.MainWindowHandle != IntPtr.Zero) process.CloseMainWindow(); }
-                    catch { }
-                }
+                // Every window of the main Chrome, as if each X were clicked.
+                foreach (IntPtr window in Taskbar.WindowsOfProcesses(ChromeLive.MainChromePids()))
+                    Taskbar.CloseWindow(window);
                 DateTime deadline = DateTime.UtcNow.AddSeconds(20);
                 while (DateTime.UtcNow < deadline && IsRunning())
                 {
@@ -174,9 +178,9 @@ namespace ChromeProfileStudio
                 }
                 if (IsRunning())
                 {
-                    foreach (Process process in Process.GetProcessesByName("chrome"))
+                    foreach (int pid in ChromeLive.MainChromePids())
                     {
-                        try { process.Kill(); } catch { }
+                        try { Process.GetProcessById(pid).Kill(); } catch { }
                     }
                     Thread.Sleep(1500);
                 }

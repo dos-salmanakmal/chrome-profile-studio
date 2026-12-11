@@ -145,6 +145,14 @@ namespace ChromeProfileStudio
             catch { }
             // Gives each open profile window its picture on the taskbar.
             Taskbar.StartWatching();
+            // Writes changes made while Chrome was open once Chrome exits, and
+            // swaps a parked profile back in if Chrome rebuilds it blank.
+            ChromeLive.Changed += delegate(string line)
+            {
+                UiInvoke("profilesChanged");
+                if (!String.IsNullOrEmpty(line)) SetStatus(line);
+            };
+            ChromeLive.StartWatching(chromePath.Text);
             try
             {
                 // Chrome leaves nothing behind when it deletes a profile, so the

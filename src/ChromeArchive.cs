@@ -390,8 +390,12 @@ namespace ChromeProfileStudio
             string target = Path.Combine(Root, entry.Id);
             entry.Bytes = CopyKeeping(profile.FolderPath, target);
 
-            // Only once the copy exists does the profile leave Chrome.
+            // Only once the copy exists does the profile leave Chrome. With
+            // Chrome running, leaving its list waits for Chrome to exit; the
+            // link lets the watcher put this copy back if Chrome rebuilds the
+            // profile blank in the meantime.
             ChromeData.Forget(profile);
+            ChromeLive.LinkArchive(profile.ProfileDir, entry.Id);
             if (Directory.Exists(profile.FolderPath))
             {
                 try { Directory.Delete(profile.FolderPath, true); }
@@ -421,7 +425,25 @@ namespace ChromeProfileStudio
         // Rebuilds an archived profile inside Chrome, data and all.
         public static ProfileEntry Bring(ArchivedProfile entry, string name, string userDataDir)
         {
-            ProfileEntry made = ChromeData.CreateProfile(name, AvatarCatalog.PlaceholderIndex, true);
+            return Bring(entry, name, userDataDir, null);
+        }
+
+        // intoDir puts it back in a given, empty profile folder instead of a
+        // new one: the folder Chrome still lists it under.
+        public static ProfileEntry Bring(ArchivedProfile entry, string name, string userDataDir, string intoDir)
+        {
+            ProfileEntry made;
+            if (String.IsNullOrEmpty(intoDir))
+                made = ChromeData.CreateProfile(name, AvatarCatalog.PlaceholderIndex, true);
+            else
+            {
+                made = new ProfileEntry();
+                made.UserDataDir = ChromeData.UserDataRoot;
+                made.ProfileDir = intoDir;
+                made.Name = name;
+                made.AvatarIndex = AvatarCatalog.PlaceholderIndex;
+                Directory.CreateDirectory(made.FolderPath);
+            }
 
             // The archived Preferences and Secure Preferences carry the real
             // settings, so they go in before the name and avatar are set again.
