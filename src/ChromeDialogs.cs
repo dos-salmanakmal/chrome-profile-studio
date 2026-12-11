@@ -121,7 +121,7 @@ namespace ChromeProfileStudio
             BackColor = Skin.Card;
             Font = new Font("Segoe UI", 9.75f);
 
-            var heading = Skin.Label("Name this section", false);
+            var heading = Skin.Label("Name this project", false);
             heading.Font = Skin.Title(12f);
             heading.Location = new Point(22, 18);
             Controls.Add(heading);
@@ -209,15 +209,15 @@ namespace ChromeProfileStudio
             {
                 if (ProjectName.Length == 0)
                 {
-                    MessageBox.Show(this, "Give the section a name first.", "Name needed",
+                    MessageBox.Show(this, "Give the project a name first.", "Name needed",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 if (Projects.NameTaken(ProjectName, editing))
                 {
                     DialogResult answer = MessageBox.Show(this,
-                        "A section called \"" + ProjectName + "\" already exists.\r\n\r\n" +
-                        "Two sections with the same name are easy to mix up. Use this name anyway?",
+                        "A project called \"" + ProjectName + "\" already exists.\r\n\r\n" +
+                        "Two projects with the same name are easy to mix up. Use this name anyway?",
                         "Name already used", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                     if (answer != DialogResult.Yes) return;
                 }
@@ -237,7 +237,7 @@ namespace ChromeProfileStudio
         {
             example.Text = Projects.DisplayName(ShortTag, "Admin", Format);
             clash.Text = Projects.NameTaken(ProjectName, editing)
-                ? "A section with this name already exists." : "";
+                ? "A project with this name already exists." : "";
         }
     }
 
@@ -252,7 +252,7 @@ namespace ChromeProfileStudio
 
         public ChooseSectionDialog(int profileCount, List<Project> open)
         {
-            Text = "Put profiles in a section";
+            Text = "Put profiles in a project";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
@@ -269,7 +269,7 @@ namespace ChromeProfileStudio
 
             existingChoice = new RadioButton
             {
-                Text = "Add to a section you already have",
+                Text = "Add to a project you already have",
                 Location = new Point(24, 58),
                 Size = new Size(400, 24),
                 Checked = open.Count > 0,
@@ -292,7 +292,7 @@ namespace ChromeProfileStudio
 
             newChoice = new RadioButton
             {
-                Text = "Make a new section",
+                Text = "Make a new project",
                 Location = new Point(24, 124),
                 Size = new Size(400, 24),
                 Checked = open.Count == 0
@@ -309,7 +309,7 @@ namespace ChromeProfileStudio
             {
                 if (existingChoice.Checked && Chosen == null)
                 {
-                    MessageBox.Show(this, "Pick a section first.", "No section chosen",
+                    MessageBox.Show(this, "Pick a project first.", "No project chosen",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }

@@ -459,7 +459,7 @@ namespace ChromeProfileStudio
 
                 ArchivedProfile entry = Archive.Park(profile, ArchivedProfile.ReasonDeleted, "", shortcuts.Count > 0);
                 return "\"" + entry.Name + "\" is on the Deleted page - " + Archive.Humanise(entry.Bytes) + " kept." +
-                    (String.IsNullOrEmpty(wasIn) ? "" : " It also left its section.");
+                    (String.IsNullOrEmpty(wasIn) ? "" : " It also left its project.");
             }
             catch (Exception error) { return Fail("delete " + profile.Name, error); }
         }
@@ -468,8 +468,8 @@ namespace ChromeProfileStudio
         internal string PutInSection(string keys)
         {
             List<ProfileEntry> picked = FindMany(keys);
-            if (picked.Count == 0) return "Tick the profiles you want in the section first.";
-            if (!ChromeControl.EnsureClosed(owner, "putting profiles into a section")) return "";
+            if (picked.Count == 0) return "Tick the profiles you want in the project first.";
+            if (!ChromeControl.EnsureClosed(owner, "putting profiles into a project")) return "";
 
             Project project = null;
             using (var chooser = new ChooseSectionDialog(picked.Count, Projects.All()))
@@ -479,7 +479,7 @@ namespace ChromeProfileStudio
             }
             if (project == null)
             {
-                using (var dialog = new ProjectNameDialog("New section", null))
+                using (var dialog = new ProjectNameDialog("New project", null))
                 {
                     if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
                     project = Projects.Create(dialog.ProjectName, dialog.ShortTag, dialog.Format);
@@ -491,43 +491,43 @@ namespace ChromeProfileStudio
                 return picked.Count + (picked.Count == 1 ? " profile is" : " profiles are") +
                     " now in \"" + project.Name + "\", named like " + Projects.NameIn(project, "Admin") + ".";
             }
-            catch (Exception error) { return Fail("put the profiles in that section", error); }
+            catch (Exception error) { return Fail("put the profiles in that project", error); }
         }
 
         internal string NewSection()
         {
-            using (var dialog = new ProjectNameDialog("New section", null))
+            using (var dialog = new ProjectNameDialog("New project", null))
             {
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
                 Project project = Projects.Create(dialog.ProjectName, dialog.ShortTag, dialog.Format);
                 return "\"" + project.Name + "\" is ready. Tick profiles on the List page and press " +
-                    "Put in a section to fill it.";
+                    "Put in a project to fill it.";
             }
         }
 
         internal string OpenMembers(string sectionId, string keys)
         {
             Project project = Projects.ById(sectionId);
-            if (project == null) return "That section is gone.";
+            if (project == null) return "That project is gone.";
             return OpenMany(keys);
         }
 
         internal string CloseSection(string sectionId)
         {
             Project project = Projects.ById(sectionId);
-            if (project == null) return "That section is gone.";
+            if (project == null) return "That project is gone.";
             List<ProfileEntry> members = Projects.Members(project, rows);
             if (members.Count == 0)
                 return "\"" + project.Name + "\" has no open profiles in it.";
-            if (!ChromeControl.EnsureClosed(owner, "closing a section")) return "";
+            if (!ChromeControl.EnsureClosed(owner, "closing a project")) return "";
 
             DialogResult answer = MessageBox.Show(owner,
                 "Close \"" + project.Name + "\"?\r\n\r\n" +
                 members.Count + " profiles leave Chrome and are parked with everything they hold - tabs, " +
                 "cookies, logins, bookmarks and history. Their picture slots go back into the pool, and the " +
                 "desktop shortcuts pointing at them are taken away.\r\n\r\n" +
-                "Reopen the section whenever you want them back.",
-                "Close section", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                "Reopen the project whenever you want them back.",
+                "Close project", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return "";
 
             try
@@ -535,7 +535,7 @@ namespace ChromeProfileStudio
                 int parked = Projects.Close(project, rows);
                 return "\"" + project.Name + "\" is closed. " + parked + " profiles parked.";
             }
-            catch (Exception error) { return Fail("close the section", error); }
+            catch (Exception error) { return Fail("close the project", error); }
         }
 
         // Parks one profile of a section. Nothing is lost and it comes back
@@ -543,11 +543,11 @@ namespace ChromeProfileStudio
         internal string CloseMember(string sectionId, string key)
         {
             Project project = Projects.ById(sectionId);
-            if (project == null) return "That section is gone.";
+            if (project == null) return "That project is gone.";
             ProfileEntry profile = null;
             foreach (ProfileEntry member in Projects.Members(project, rows))
                 if (String.Equals(member.Key, key, StringComparison.OrdinalIgnoreCase)) profile = member;
-            if (profile == null) return "That profile is no longer open in this section.";
+            if (profile == null) return "That profile is no longer open in this project.";
             if (!ChromeControl.EnsureClosed(owner, "closing a profile")) return "";
             try
             {
@@ -560,22 +560,22 @@ namespace ChromeProfileStudio
         internal string ReopenMembers(string sectionId, string ids)
         {
             Project project = Projects.ById(sectionId);
-            if (project == null) return "That section is gone.";
+            if (project == null) return "That project is gone.";
             List<ArchivedProfile> chosen = FindArchived(ids);
             if (chosen.Count == 0) return "Tick the profiles you want back first.";
-            if (!ChromeControl.EnsureClosed(owner, "reopening a section")) return "";
+            if (!ChromeControl.EnsureClosed(owner, "reopening a project")) return "";
 
             string root = rows.Count > 0 ? rows[0].UserDataDir : ChromeData.UserDataRoot;
             ReopenPlan plan = Projects.Plan(project, chosen, rows, root);
             if (plan.Short)
             {
                 DialogResult answer = MessageBox.Show(owner,
-                    "This section needs " + plan.NewIconsNeeded + " picture slots, and only " +
+                    "This project needs " + plan.NewIconsNeeded + " picture slots, and only " +
                     plan.SlotsFree + " are free.\r\n\r\n" +
                     "Reopen anyway? " + String.Join(", ", plan.WithoutPicture.ToArray()) +
                     " will come back without a picture. Everything else - tabs, cookies and logins - comes back " +
                     "either way, and the picture is remembered so you can put it on once a slot frees up.\r\n\r\n" +
-                    "Choose No to close another section first.",
+                    "Choose No to close another project first.",
                     "Not enough picture slots", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (answer != DialogResult.Yes) return "";
             }
@@ -584,17 +584,17 @@ namespace ChromeProfileStudio
                 List<string> said = Projects.Reopen(project, chosen, ChromeExe);
                 return String.Join("  ", said.ToArray());
             }
-            catch (Exception error) { return Fail("reopen the section", error); }
+            catch (Exception error) { return Fail("reopen the project", error); }
         }
 
         internal string RenameSection(string sectionId)
         {
             Project project = Projects.ById(sectionId);
-            if (project == null) return "That section is gone.";
-            using (var dialog = new ProjectNameDialog("Rename section", project))
+            if (project == null) return "That project is gone.";
+            using (var dialog = new ProjectNameDialog("Rename project", project))
             {
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
-                if (!ChromeControl.EnsureClosed(owner, "renaming a section")) return "";
+                if (!ChromeControl.EnsureClosed(owner, "renaming a project")) return "";
                 try
                 {
                     project.Name = dialog.ProjectName;
@@ -604,25 +604,25 @@ namespace ChromeProfileStudio
                     // Every open member wears the tag, so they all need renaming.
                     foreach (ProfileEntry profile in Projects.Members(project, rows))
                         ChromeData.Rename(profile, Projects.NameIn(project, Projects.BaseNameOf(profile)));
-                    return "Section is now \"" + project.Name + "\", with profiles named like " +
+                    return "Project is now \"" + project.Name + "\", with profiles named like " +
                         Projects.NameIn(project, "Admin") + ".";
                 }
-                catch (Exception error) { return Fail("rename the section", error); }
+                catch (Exception error) { return Fail("rename the project", error); }
             }
         }
 
         internal string UngroupSection(string sectionId)
         {
             Project project = Projects.ById(sectionId);
-            if (project == null) return "That section is gone.";
+            if (project == null) return "That project is gone.";
             List<ProfileEntry> members = Projects.Members(project, rows);
             List<ArchivedProfile> parked = Archive.InProject(project.Id);
             if (parked.Count > 0)
             {
                 MessageBox.Show(owner,
                     "\"" + project.Name + "\" still has " + parked.Count + " parked profiles.\r\n\r\n" +
-                    "Reopen the section first, so nothing is left stranded in the archive.",
-                    "Section still has data", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "Reopen the project first, so nothing is left stranded in the archive.",
+                    "Project still has data", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return "";
             }
             DialogResult answer = MessageBox.Show(owner,
@@ -631,17 +631,17 @@ namespace ChromeProfileStudio
                     ? "It is empty, so nothing else changes."
                     : members.Count + " profiles stay exactly where they are. They just lose the \"" +
                       project.Tag + ", \" in front of their names."),
-                "Ungroup section", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                "Ungroup project", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return "";
 
-            if (members.Count > 0 && !ChromeControl.EnsureClosed(owner, "ungrouping a section")) return "";
+            if (members.Count > 0 && !ChromeControl.EnsureClosed(owner, "ungrouping a project")) return "";
             try
             {
                 foreach (ProfileEntry profile in members) Projects.Leave(profile);
                 Projects.Remove(project);
                 return "\"" + project.Name + "\" is gone. Its profiles kept their data and their plain names.";
             }
-            catch (Exception error) { return Fail("ungroup the section", error); }
+            catch (Exception error) { return Fail("ungroup the project", error); }
         }
 
         // Clears a whole section out of Chrome so the next one can be tested,
@@ -649,7 +649,7 @@ namespace ChromeProfileStudio
         internal string DeleteSection(string sectionId)
         {
             Project project = Projects.ById(sectionId);
-            if (project == null) return "That section is gone.";
+            if (project == null) return "That project is gone.";
             List<ProfileEntry> members = Projects.Members(project, rows);
             List<ArchivedProfile> parked = Archive.InProject(project.Id);
             if (members.Count == 0 && parked.Count == 0) return UngroupSection(sectionId);
@@ -658,20 +658,20 @@ namespace ChromeProfileStudio
                 MessageBox.Show(owner,
                     "\"" + project.Name + "\" is closed: its " + parked.Count + " profiles are parked, not deleted.\r\n\r\n" +
                     "Parked profiles are protected, so Delete leaves them alone. To delete them, reopen the " +
-                    "section first, then delete it.",
-                    "Section is parked", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    "project first, then delete it.",
+                    "Project is parked", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return "";
             }
-            if (!ChromeControl.EnsureClosed(owner, "deleting a section")) return "";
+            if (!ChromeControl.EnsureClosed(owner, "deleting a project")) return "";
 
             DialogResult answer = MessageBox.Show(owner,
                 "Delete the " + members.Count + " open profiles in \"" + project.Name + "\"?\r\n\r\n" +
                 "They leave Chrome and land on the Deleted page with their tabs, cookies, logins, bookmarks " +
                 "and history, ready to restore." +
                 (parked.Count > 0
-                    ? "\r\n\r\nIts " + parked.Count + " parked profiles are not touched: they stay in the section."
-                    : " The section disappears with them."),
-                "Delete section", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    ? "\r\n\r\nIts " + parked.Count + " parked profiles are not touched: they stay in the project."
+                    : " The project disappears with them."),
+                "Delete project", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return "";
 
             try
@@ -684,7 +684,7 @@ namespace ChromeProfileStudio
                     ? said + " \"" + name + "\" stays, holding its " + keptParked + " parked profiles."
                     : "\"" + name + "\" is gone. " + said;
             }
-            catch (Exception error) { return Fail("delete the section", error); }
+            catch (Exception error) { return Fail("delete the project", error); }
         }
 
         // --------------------------------------------------- archive actions --
