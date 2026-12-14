@@ -610,6 +610,24 @@ body.dark .mark{background:#2A2D34;border-color:#34373F}
 .pbtns{top:1px}
 .pbtns .textbtn.mini,.pbtns .textbtn{height:22px;padding:0 8px;font-size:11px;margin-left:3px}
 .gn{font-size:12.5px}
+
+/* ------------------------------------- buttons on the right, tick tools -- */
+.listcard .c-act{width:auto;flex:0 0 auto;margin-left:auto;text-align:right}
+.c-act .hacts{margin-left:0}
+.hacts .iconbtn{vertical-align:middle}
+.hacts .textbtn.park{margin-left:6px}
+.selbtns{display:inline-block;margin-left:6px;white-space:nowrap}
+.selbtns .textbtn{height:30px;padding:0 12px;margin-left:4px;border-radius:15px;font-size:12px}
+.selbtns .textbtn[disabled]{opacity:.4;cursor:default}
+#selCount{font-size:12px;font-weight:600;color:#4B57B8;margin:0 4px 0 6px}
+.pnode{cursor:pointer}
+.pnode:hover{background:#F4F6FF}
+body.dark .pnode:hover{background:#30333B}
+
+.toolbar .pill-btn,.toolbar .primary{flex:0 0 auto;white-space:nowrap}
+.toolbar .toolright{flex:0 1 auto;min-width:0;padding-left:8px}
+.toolbar .search{width:150px}
+.selbtns .textbtn{padding:0 10px}
 </style>
 </head>
 <body>
@@ -677,23 +695,22 @@ body.dark .mark{background:#2A2D34;border-color:#34373F}
       <div class="toolbar" id="toolbar">
         <button class="pill-btn" id="newProjectBtn" onclick="call('newSection')"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>New project</button>
         <button class="pill-btn" onclick="call('refresh')"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"></path></svg>Refresh</button>
+        <span class="selbtns idle" id="selbar">
+          <span id="selCount"></span>
+          <button class="textbtn go" id="selOpen" onclick="runMany('openMany')" title="Open the ticked profiles">Open</button>
+          <button class="textbtn" id="selPut" onclick="runMany('putInSection')" title="Put the ticked profiles in a project">To project</button>
+          <button class="textbtn" id="selOut" onclick="runMany('removeFromProject')" style="display:none" title="Take the ticked profiles out of their project">Out of project</button>
+          <button class="textbtn" id="selClear" onclick="clearTicks()" title="Untick them all">Clear</button>
+        </span>
         <span class="toolright">
           <input class="search" id="search" type="text" placeholder="Search profiles" onkeyup="render()"/>
           <button class="primary" onclick="openAdd()">+ Add profile</button>
         </span>
       </div>
-      <div class="selbar" id="selbar">
-        <span id="selCount">0 selected</span>
-        <button class="textbtn go" id="selOpen" onclick="runMany('openMany')">Open them</button>
-        <button class="textbtn" id="selPut" onclick="runMany('putInSection')">Put in a project</button>
-        <button class="textbtn" id="selOut" onclick="runMany('removeFromProject')" style="display:none">Remove from project</button>
-        <button class="textbtn" id="selClear" onclick="clearTicks()">Clear</button>
-      </div>
         <div class="thead">
           <div class="c-tick"><input type="checkbox" id="tickAll" onclick="tickAll(this.checked)"/></div>
           <div class="c-name">Name</div>
-          <div class="c-stat">Picture</div>
-          <div class="c-park"></div>
+          <div class="c-act"></div>
         </div>
         <div id="rows"></div>
       </div>
@@ -881,7 +898,7 @@ function go(name){
     var rail=byId('rail-'+all[i]); if(rail){rail.className = on?'railbtn on':'railbtn'}
   }
   byId('crumbHere').innerHTML = TITLES[name];
-  if(name!=='list'){ticks={};byId('selbar').className='selbar'}
+  if(name!=='list'){ticks={};byId('selbar').className='selbtns idle'}
   // Opening the Deleted page is the moment to look for profiles deleted in
   // Chrome itself, which leave no trace for the app to be told about.
   if(name==='deleted'){call('catchUp');return}
@@ -981,10 +998,10 @@ function rowHtml(p,i,sectIndex,colour,last){
     '<div class="c-tick"><input type="checkbox" '+(ticks[p.key]?'checked="checked" ':'')+'onclick="tick('+i+',this.checked)"/></div>'+
     '<div class="c-name"><img class="av" src="'+p.thumb+'"/>'+
       '<input class="nm" value="'+esc(p.name)+'" style="width:'+nameWidth(p.name)+'px" onkeyup="this.style.width=nameWidth(this.value)+\'px\'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/>'+
-      '<span class="hacts">'+toggleBtn(p,i,sectIndex,'')+picBtn(p,i)+
-      '<button class="iconbtn danger" title="Delete this profile" onclick="act('+i+',\'deleteProfile\')">'+ICO.trash+'</button></span></div>'+
-    '<div class="c-stat">'+picCell(p.pic)+'</div>'+
-    '<div class="c-park"><span class="hacts">'+parkBtn(i,'')+'</span></div></div>';
+      '</div>'+
+    '<div class="c-act"><span class="hacts">'+toggleBtn(p,i,sectIndex,'')+picBtn(p,i)+
+      '<button class="iconbtn danger" title="Delete this profile" onclick="act('+i+',\'deleteProfile\')">'+ICO.trash+'</button>'+
+      (inProject?parkBtn(i,''):'')+'</span></div></div>';
 }
 // A parked profile: out of Chrome, data kept, waiting in its project.
 function parkedRowHtml(q,sectIndex,j,colour,last){
@@ -992,8 +1009,7 @@ function parkedRowHtml(q,sectIndex,j,colour,last){
     elbow(colour,last)+
     '<div class="c-tick"></div>'+
     '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><span class="nmtext">'+esc(q.name)+'</span><span class="parkinfo">Parked &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
-    '<div class="c-stat"><span class="picnone">&mdash;</span></div>'+
-    '<div class="c-park"><span class="hacts">'+unparkBtn('openParked('+sectIndex+','+j+')','')+'</span></div>'+
+    '<div class="c-act"><span class="hacts">'+unparkBtn('openParked('+sectIndex+','+j+')','')+'</span></div>'+
     '</div>';
 }
 // A single profile parked out of Chrome.
@@ -1001,8 +1017,7 @@ function parkedSingleHtml(q,k){
   return '<div class="row parked">'+
     '<div class="c-tick"></div>'+
     '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><span class="nmtext">'+esc(q.name)+'</span><span class="parkinfo">Parked &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
-    '<div class="c-stat"><span class="picnone">&mdash;</span></div>'+
-    '<div class="c-park"><span class="hacts">'+unparkBtn('unparkSingle('+k+')','')+'</span></div>'+
+    '<div class="c-act"><span class="hacts">'+unparkBtn('unparkSingle('+k+')','')+'</span></div>'+
     '</div>';
 }
 // A project bar: fold it with a click, open or close it with the button next
@@ -1140,8 +1155,8 @@ function refreshSelbar(){
   var n=tickedCount();
   // The bar stays put on the Profiles page, so the list never jumps when a
   // profile is ticked; its buttons only wake up once something is ticked.
-  byId('selCount').innerHTML = n ? n+(n===1?' profile selected':' profiles selected') : 'Tick profiles to act on them';
-  byId('selbar').className = page==='list' ? ('selbar on'+(n?'':' idle')) : 'selbar';
+  byId('selCount').innerHTML = '';
+  byId('selbar').className = 'selbtns'+(n?'':' idle');
   var ids=['selOpen','selPut','selClear'], i;
   for(i=0;i<ids.length;i++){byId(ids[i]).disabled = !n}
   // Shown once a ticked profile sits in a project.
@@ -1259,12 +1274,14 @@ function paintMap(force){
     var y=Math.round(H/2+(r-(m-1)/2)*32), x=PX+c*(PW+14);
     svg+=curve(GX+GW,gy[mapSel],x,y,sel.colour,1.3,ppl[k].open?.7:.4);
     var o=ppl[k], btn;
-    if(o.j!==undefined){btn=unparkBtn('openParked('+o.s+','+o.j+')',' mini')}
-    else if(o.k!==undefined){btn=unparkBtn('unparkSingle('+o.k+')',' mini')}
-    else{btn=toggleBtn(DATA.profiles[o.i],o.i,o.s,' mini')+parkBtn(o.i,' mini')}
-    h+='<div class="pnode'+(o.open?'':' off')+'" style="left:'+x+'px;top:'+(y-13)+'px;width:'+PW+'px">'+
+    // A click opens it, or brings its windows to the front; a parked one
+    // is unparked.
+    if(o.j!==undefined){btn='openParked('+o.s+','+o.j+')'}
+    else if(o.k!==undefined){btn='unparkSingle('+o.k+')'}
+    else{btn='act('+o.i+',\'focusProfile\')'}
+    h+='<div class="pnode'+(o.open?'':' off')+'" style="left:'+x+'px;top:'+(y-13)+'px;width:'+PW+'px" onclick="'+btn+'" title="'+(o.open?(o.run?'Click to bring its window to the front':'Click to open it'):'Click to unpark it')+'">'+
        '<img src="'+o.thumb+'"/><span class="pname">'+esc(o.name)+'</span><i class="dot '+(o.run?'on':(o.open?'idle':'off'))+'" title="'+(o.run?'Open in Chrome':(o.open?'In Chrome, no window':'Closed'))+'"></i>'+
-       '<span class="pbtns">'+btn+'</span></div>';
+       '</div>';
   }
   if(ppl.length>n){h+='<div class="mapempty" style="left:'+PX+'px;top:'+(H-14)+'px">+'+(ppl.length-n)+' more in the list below</div>'}
   if(!n){h+='<div class="mapempty" style="left:'+PX+'px;top:'+(gy[mapSel]-10)+'px">Nothing here yet.</div>'}

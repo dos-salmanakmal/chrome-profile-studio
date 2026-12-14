@@ -321,6 +321,17 @@ namespace ChromeProfileStudio
         }
 
         // --------------------------------------------------- profile actions --
+        // A click on a profile: its windows come to the front, or it opens.
+        internal string FocusProfile(string key)
+        {
+            ProfileEntry profile = Find(key);
+            if (profile == null) return "That profile is no longer there.";
+            List<IntPtr> windows = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile));
+            if (windows.Count == 0) return OpenProfile(key);
+            foreach (IntPtr window in windows) Taskbar.BringToFront(window);
+            return "";
+        }
+
         internal string OpenProfile(string key)
         {
             ProfileEntry profile = Find(key);

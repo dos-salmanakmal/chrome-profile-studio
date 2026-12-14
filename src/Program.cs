@@ -854,6 +854,7 @@ private static bool CleanupOwnedInstallPolicy()
         public string profilesJson() { return owner.Panel.Json(); }
         public string refresh() { return Guarded(delegate { return owner.Panel.CatchUp(); }); }
         public string catchUp() { return Guarded(delegate { return owner.Panel.CatchUp(); }); }
+        public string focusProfile(string key) { return Guarded(delegate { return owner.Panel.FocusProfile(key); }); }
         public string openProfile(string key) { return Guarded(delegate { return owner.Panel.OpenProfile(key); }); }
         public string openMany(string keys) { return Guarded(delegate { return owner.Panel.OpenMany(keys); }); }
         public string renameProfile(string key, string name) { return Guarded(delegate { return owner.Panel.Rename(key, name); }); }
