@@ -582,6 +582,21 @@ body.dark .gbtns{background:#2A2D34}
 .crumb .chip{background:transparent;width:18px;height:18px}
 .crumb .chip svg{display:block}
 body.dark .mark{background:#2A2D34;border-color:#34373F}
+
+/* ---------------------------------------------- buttons beside the name -- */
+.c-site{width:250px;flex:0 0 250px}
+.c-stat{width:110px;flex:0 0 110px}
+.nm{flex:0 1 auto;width:auto;min-width:0}
+.nmtext{flex:0 1 auto;min-width:0}
+.hacts{display:none;flex:0 0 auto;margin-left:8px;white-space:nowrap}
+.row:hover .hacts{display:block}
+.hacts .textbtn{height:26px;padding:0 11px;margin:0 4px 0 0;font-size:11.5px;border-radius:13px;vertical-align:middle}
+.iconbtn{width:28px;height:28px;margin-left:1px}
+.iconbtn svg{width:16px;height:16px}
+.av{width:30px;height:30px;flex:0 0 30px}
+.ghead .gmain{display:none}
+.ghead:hover .gmain{display:inline-block}
+.ghead .gmain .textbtn{height:26px;padding:0 11px;font-size:11.5px;border-radius:13px}
 </style>
 </head>
 <body>
@@ -666,7 +681,6 @@ body.dark .mark{background:#2A2D34;border-color:#34373F}
           <div class="c-name">Name</div>
           <div class="c-site">Website</div>
           <div class="c-stat">Picture</div>
-          <div class="c-act">Actions</div>
         </div>
         <div id="rows"></div>
       </div>
@@ -939,6 +953,9 @@ function picBtn(p,i){
     ? '<button class="iconbtn" title="Choose a picture" onclick="act('+i+',\'changePicture\')">'+ICO.pic+'</button>'
     : '<button class="iconbtn" title="Put the Chrome picture back" onclick="act('+i+',\'restorePicture\')">'+ICO.undo+'</button>';
 }
+// The name box is as wide as the name, so the buttons that appear when you
+// point at the row sit right beside it.
+function nameWidth(s){return Math.min(340,Math.max(60,Math.round(String(s||'').length*6.9)+16))}
 // A profile that is in Chrome.
 // Every row can be dragged onto a project bar.
 function rowHtml(p,i,sectIndex,colour,last){
@@ -947,22 +964,21 @@ function rowHtml(p,i,sectIndex,colour,last){
     (inProject?elbow(colour,last):'')+
     '<div class="c-tick"><input type="checkbox" '+(ticks[p.key]?'checked="checked" ':'')+'onclick="tick('+i+',this.checked)"/></div>'+
     '<div class="c-name"><img class="av" src="'+p.thumb+'"/>'+
-      '<input class="nm" value="'+esc(p.name)+'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/></div>'+
+      '<input class="nm" value="'+esc(p.name)+'" style="width:'+nameWidth(p.name)+'px" onkeyup="this.style.width=nameWidth(this.value)+\'px\'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/>'+
+      '<span class="hacts">'+toggleBtn(p,i,sectIndex,'')+picBtn(p,i)+
+      '<button class="iconbtn danger" title="Delete this profile" onclick="act('+i+',\'deleteProfile\')">'+ICO.trash+'</button></span></div>'+
     '<div class="c-site"><input class="site" value="'+esc(p.site)+'" placeholder="&mdash;" onchange="saveSite('+i+',this.value)"/></div>'+
-    '<div class="c-stat">'+picCell(p.pic)+'</div>'+
-    '<div class="c-act">'+toggleBtn(p,i,sectIndex,'')+picBtn(p,i)+
-      '<button class="iconbtn danger" title="Delete this profile" onclick="act('+i+',\'deleteProfile\')">'+ICO.trash+'</button>'+
-    '</div></div>';
+    '<div class="c-stat">'+picCell(p.pic)+'</div></div>';
 }
 // A parked profile: out of Chrome, data kept, waiting in its project.
 function parkedRowHtml(q,sectIndex,j,colour,last){
   return '<div class="row inproj parked" draggable="true" ondragstart="dragStart(\'a:'+jsq(q.id)+'\',true)" ondragend="dragEnd()">'+
     elbow(colour,last)+
     '<div class="c-tick"></div>'+
-    '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><span class="nmtext">'+esc(q.name)+'</span></div>'+
+    '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><span class="nmtext">'+esc(q.name)+'</span>'+
+      '<span class="hacts"><button class="textbtn go" title="Bring this profile back into Chrome" onclick="openParked('+sectIndex+','+j+')">Open</button></span></div>'+
     '<div class="c-site"><span class="parkinfo">Closed &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
     '<div class="c-stat"><span class="picnone">&mdash;</span></div>'+
-    '<div class="c-act"><button class="textbtn go" title="Bring this profile back into Chrome" onclick="openParked('+sectIndex+','+j+')">Open</button></div>'+
     '</div>';
 }
 // A project bar: fold it with a click, open or close it with the button next
@@ -975,7 +991,7 @@ function groupHeadHtml(id,cls,swatch,name,tag,meta,main,i){
     '<span class="gname">'+esc(name)+'</span>'+
     (tag?'<span class="tag gtag">'+esc(tag)+'</span>':'')+
     '<span class="gmain" onclick="stop()">'+main+'</span>'+
-    '<span class="gmeta">'+meta+'</span>'+
+
     '<span class="gacts" onclick="stop()"><button class="dotsbtn" title="More for this project" onclick="openGroupMenu(this,'+i+')">&middot;&middot;&middot;</button></span></div>';
 }
 
