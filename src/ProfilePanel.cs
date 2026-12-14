@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -343,25 +343,74 @@ namespace ChromeProfileStudio
             name = (name ?? "").Trim();
             if (name.Length == 0) return "A profile needs a name.";
             if (name == profile.Name) return "";
-            if (!ChromeControl.EnsureClosed(owner, "renaming a profile")) return "";
+            // A profile in a section wears its tag, so the typed name is
+            // taken as the base and the tag is put back in front of it.
+            Project project = Projects.ById(AppRecord.For(profile.Key).Project);
+            string full = project == null ? name : Projects.NameIn(project, name);
+            if (!String.Equals(full, profile.Name, StringComparison.CurrentCulture) && ChromeData.NameExists(full))
+                return "Chrome already has a profile called \"" + full + "\".";
+
+            Change change = Begin(profile, "renaming \"" + profile.Name + "\"");
+            if (change == null) return "";
             try
             {
-                // A profile in a section wears its tag, so the typed name is
-                // taken as the base and the tag is put back in front of it.
-                ProfileNote note = AppRecord.For(profile.Key);
-                Project project = Projects.ById(note.Project);
-                string full = project == null ? name : Projects.NameIn(project, name);
-                if (!String.Equals(full, profile.Name, StringComparison.CurrentCulture) && ChromeData.NameExists(full))
-                    return "Chrome already has a profile called \"" + full + "\".";
-                ChromeData.Rename(profile, full);
+                ChromeData.Rename(change.Profile, full);
                 if (project != null)
                 {
-                    note.BaseName = name;
+                    AppRecord.For(change.Profile.Key).BaseName = name;
                     AppRecord.Save();
                 }
-                return "Renamed to \"" + full + "\".";
+                return "Renamed to \"" + full + "\"." + Finish(change);
             }
-            catch (Exception error) { return Fail("rename that profile", error); }
+            catch (Exception error) { Finish(change); return Fail("rename that profile", error); }
+        }
+
+        // ------------------------------------------ changing with Chrome open --
+        // Chrome only shows a new name or picture for a profile folder it has
+        // not met, so with the main Chrome open the profile is moved to a new
+        // folder first (see ChromeLive.Relocate) and opened again afterwards.
+        private sealed class Change
+        {
+            public ProfileEntry Profile;
+            public bool Moved, Reopen;
+            public List<string> Shortcuts = new List<string>();
+        }
+
+        private Change Begin(ProfileEntry profile, string because)
+        {
+            var change = new Change { Profile = profile };
+            bool live = !profile.Legacy && ChromeLive.IsMainRoot(profile.UserDataDir) && ChromeLive.MainRunning();
+            if (!live) return ChromeControl.EnsureClosed(owner, because) ? change : null;
+
+            List<string> shortcuts = Shell.ShortcutsFor(profile);
+            bool wasOpen;
+            ProfileEntry moved = ChromeLive.Relocate(owner, profile, because, true, out wasOpen);
+            if (moved == null) return null;
+            foreach (string path in shortcuts) Shell.RemoveShortcut(path);
+            change.Profile = moved;
+            change.Moved = true;
+            change.Reopen = wasOpen;
+            change.Shortcuts = shortcuts;
+            return change;
+        }
+
+        // Puts the desktop shortcut back for the new folder and reopens the
+        // profile if its windows were closed for the change.
+        private string Finish(Change change)
+        {
+            if (!change.Moved) return "";
+            ProfileEntry profile = ChromeData.Find(change.Profile.Key) ?? change.Profile;
+            if (change.Shortcuts.Count > 0)
+            {
+                try
+                {
+                    Shell.CreateShortcut("Chrome Profile " + profile.Name, ChromeExe, profile,
+                        AppRecord.For(profile.Key).Website, Path.Combine(profile.FolderPath, "Google Profile.ico"));
+                }
+                catch { }
+            }
+            if (change.Reopen) ChromeLive.Relaunch(ChromeExe, profile);
+            return change.Reopen ? " It was reopened with its tabs." : "";
         }
 
         internal string SetWebsite(string key, string website)
@@ -401,7 +450,6 @@ namespace ChromeProfileStudio
         {
             ProfileEntry profile = Find(key);
             if (profile == null) return "That profile is no longer there.";
-            if (!ChromeControl.EnsureClosed(owner, "changing a profile picture")) return "";
             string startIn = PictureFolder();
             using (var dialog = new OpenFileDialog())
             {
@@ -411,15 +459,33 @@ namespace ChromeProfileStudio
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
                 try { lastPictureFolder = Path.GetDirectoryName(dialog.FileName); }
                 catch { }
+                Change change = Begin(profile, "changing the picture of \"" + profile.Name + "\"");
+                if (change == null) return "";
                 try
                 {
-                    ProfileEntry twin = Pictures.SlotTwin(profile, Pictures.Sha(dialog.FileName), rows);
-                    Pictures.ApplyPicture(profile, dialog.FileName, ChromeExe, rows);
-                    return twin == null
+                    List<ProfileEntry> everyone = change.Moved ? ChromeData.ListAll() : rows;
+                    if (change.Moved)
+                    {
+                        // The running Chrome keeps the image of every slot it
+                        // has shown, so a new picture goes on a fresh slot
+                        // rather than over the one it remembers.
+                        ProfileNote note = AppRecord.For(change.Profile.Key);
+                        if (note.OriginalAvatarIndex < 0 && !note.HasPicture)
+                        {
+                            note.OriginalAvatarIndex = change.Profile.AvatarIndex;
+                            AppRecord.Save();
+                        }
+                        foreach (ProfileEntry one in everyone)
+                            if (one.Key == change.Profile.Key) one.AvatarIndex = AvatarCatalog.PlaceholderIndex;
+                        change.Profile.AvatarIndex = AvatarCatalog.PlaceholderIndex;
+                    }
+                    ProfileEntry twin = Pictures.SlotTwin(change.Profile, Pictures.Sha(dialog.FileName), everyone);
+                    Pictures.ApplyPicture(change.Profile, dialog.FileName, ChromeExe, everyone);
+                    return (twin == null
                         ? "Picture set for " + profile.Name + "."
-                        : "Picture set for " + profile.Name + ", sharing the slot " + twin.Name + " already uses.";
+                        : "Picture set for " + profile.Name + ", sharing the slot " + twin.Name + " already uses.") + Finish(change);
                 }
-                catch (Exception error) { return Fail("set that picture", error); }
+                catch (Exception error) { Finish(change); return Fail("set that picture", error); }
             }
         }
 
@@ -427,13 +493,14 @@ namespace ChromeProfileStudio
         {
             ProfileEntry profile = Find(key);
             if (profile == null) return "That profile is no longer there.";
-            if (!ChromeControl.EnsureClosed(owner, "restoring a profile picture")) return "";
+            Change change = Begin(profile, "restoring the picture of \"" + profile.Name + "\"");
+            if (change == null) return "";
             try
             {
-                string outcome = Pictures.RestorePicture(profile, rows);
-                return String.IsNullOrEmpty(outcome) ? "Nothing to restore for " + profile.Name + "." : outcome;
+                string outcome = Pictures.RestorePicture(change.Profile, change.Moved ? ChromeData.ListAll() : rows);
+                return (String.IsNullOrEmpty(outcome) ? "Nothing to restore for " + profile.Name + "." : outcome) + Finish(change);
             }
-            catch (Exception error) { return Fail("restore that picture", error); }
+            catch (Exception error) { Finish(change); return Fail("restore that picture", error); }
         }
 
         // Delete destroys nothing: the profile is archived, and the Deleted
@@ -492,6 +559,86 @@ namespace ChromeProfileStudio
                     " now in \"" + project.Name + "\", named like " + Projects.NameIn(project, "Admin") + ".";
             }
             catch (Exception error) { return Fail("put the profiles in that project", error); }
+        }
+
+        // A profile dragged onto a project bar, or out to the top of the list
+        // (projectId ""). Only the app's list and the profile's name change,
+        // so Chrome stays open; its own menu shows the new name once Chrome
+        // next closes. what is "p:<key>" for an open profile, "a:<id>" for a
+        // closed one.
+        internal string MoveToProject(string what, string projectId)
+        {
+            what = what ?? "";
+            Project target = String.IsNullOrEmpty(projectId) ? null : Projects.ById(projectId);
+            if (!String.IsNullOrEmpty(projectId) && target == null) return "That project is gone.";
+
+            if (what.StartsWith("a:"))
+            {
+                ArchivedProfile entry = Archive.ById(what.Substring(2));
+                if (entry == null) return "That profile is no longer there.";
+                if (target == null)
+                    return "\"" + entry.Name + "\" is closed. Open it first, then drag it out of its project.";
+                if (String.Equals(entry.Project, target.Id, StringComparison.OrdinalIgnoreCase)) return "";
+                if (String.IsNullOrEmpty(entry.BaseName)) entry.BaseName = entry.Name;
+                entry.Project = target.Id;
+                entry.Name = Projects.NameIn(target, entry.BaseName);
+                Archive.Save();
+                return "\"" + entry.BaseName + "\" is now a closed profile of \"" + target.Name + "\".";
+            }
+
+            ProfileEntry profile = Find(what.StartsWith("p:") ? what.Substring(2) : what);
+            if (profile == null) return "That profile is no longer there.";
+            string current = AppRecord.For(profile.Key).Project ?? "";
+            if (String.Equals(current, target == null ? "" : target.Id, StringComparison.OrdinalIgnoreCase)) return "";
+            try
+            {
+                if (current.Length > 0) Projects.Leave(profile);
+                if (target != null) Projects.Join(profile, target);
+                string later = ChromeLive.MainRunning() ? " Chrome's own menu shows the new name once Chrome is next closed." : "";
+                return target == null
+                    ? "\"" + profile.Name + "\" is out of its project." + later
+                    : "\"" + profile.Name + "\" is now in \"" + target.Name + "\"." + later;
+            }
+            catch (Exception error) { return Fail("move " + profile.Name, error); }
+        }
+
+        // A desktop shortcut that opens the whole project in one click.
+        internal string ProjectShortcut(string projectId, string colour)
+        {
+            Project project = Projects.ById(projectId);
+            if (project == null) return "That project is gone.";
+            try
+            {
+                string path = Shell.CreateProjectShortcut(project, colour);
+                return "\"" + Path.GetFileNameWithoutExtension(path) + "\" is on your desktop. Double-click it to open the project.";
+            }
+            catch (Exception error) { return Fail("make that shortcut", error); }
+        }
+
+        // What the project's desktop shortcut does: closed profiles come back,
+        // and when none are closed its windows come to the front.
+        internal string OpenProjectQuietly(string projectId)
+        {
+            Project project = Projects.ById(projectId);
+            if (project == null) return "That project is gone.";
+            rows = ChromeData.ListAll();
+            List<ArchivedProfile> parked = Archive.InProject(project.Id);
+            if (parked.Count > 0)
+            {
+                var ids = new List<string>();
+                foreach (ArchivedProfile entry in parked) ids.Add(entry.Id);
+                return ReopenMembers(project.Id, String.Join("\u0001", ids.ToArray()));
+            }
+            List<ProfileEntry> members = Projects.Members(project, rows);
+            int shown = 0;
+            foreach (ProfileEntry profile in members)
+            {
+                List<IntPtr> windows = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile));
+                if (windows.Count == 0) { try { ChromeLive.Launch(ChromeExe, profile); } catch { } }
+                foreach (IntPtr window in windows) Taskbar.BringToFront(window);
+                shown++;
+            }
+            return shown == 0 ? "\"" + project.Name + "\" has no profiles yet." : "\"" + project.Name + "\" is open.";
         }
 
         internal string NewSection()

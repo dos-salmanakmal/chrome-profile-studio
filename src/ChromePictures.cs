@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -105,6 +105,16 @@ namespace ChromeProfileStudio
         public static void Forget(string key)
         {
             All().Remove(key);
+            Save();
+        }
+
+        // The profile moved to another folder: its note goes with it.
+        public static void Move(string fromKey, string toKey)
+        {
+            ProfileNote note;
+            if (!All().TryGetValue(fromKey, out note)) return;
+            All().Remove(fromKey);
+            All()[toKey] = note;
             Save();
         }
 
@@ -718,6 +728,62 @@ namespace ChromeProfileStudio
                 NotifyIconChanged(path);
             }
             catch { }
+        }
+
+        // A desktop shortcut that runs this app to open a whole project. Its
+        // icon is the project's coloured letter, as the list shows it.
+        public static string CreateProjectShortcut(Project project, string colour)
+        {
+            string iconFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ChromeProfileStudio", "ProjectIcons");
+            Directory.CreateDirectory(iconFolder);
+            string iconPath = Path.Combine(iconFolder, project.Id + ".ico");
+            Color fill;
+            try { fill = ColorTranslator.FromHtml(String.IsNullOrEmpty(colour) ? "#6C5CE7" : colour); }
+            catch { fill = Color.FromArgb(108, 92, 231); }
+            string letter = (String.IsNullOrEmpty(project.Tag) ? project.Name : project.Tag).Substring(0, 1).ToUpperInvariant();
+            using (var art = new Bitmap(256, 256, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(art))
+                using (var path = new GraphicsPath())
+                using (var brush = new SolidBrush(fill))
+                using (var font = new Font("Segoe UI Semibold", 132f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    g.Clear(Color.Transparent);
+                    const int r = 56;
+                    path.AddArc(8, 8, r, r, 180, 90);
+                    path.AddArc(248 - r, 8, r, r, 270, 90);
+                    path.AddArc(248 - r, 248 - r, r, r, 0, 90);
+                    path.AddArc(8, 248 - r, r, r, 90, 90);
+                    path.CloseFigure();
+                    g.FillPath(brush, path);
+                    g.DrawString(letter, font, Brushes.White, new RectangleF(0, 6, 256, 256), format);
+                }
+                IcoWriter.Save(art, iconPath);
+            }
+
+            string fileName = project.Name;
+            foreach (char bad in Path.GetInvalidFileNameChars()) fileName = fileName.Replace(bad, ' ');
+            string link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), fileName.Trim() + ".lnk");
+            Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+            if (shellType == null) throw new InvalidOperationException("The Windows shortcut service is unavailable.");
+            object shell = Activator.CreateInstance(shellType);
+            try
+            {
+                object shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { link });
+                SetProperty(shortcut, "TargetPath", Application.ExecutablePath);
+                SetProperty(shortcut, "Arguments", "--open-project \"" + project.Id + "\"");
+                SetProperty(shortcut, "WorkingDirectory", Path.GetDirectoryName(Application.ExecutablePath));
+                SetProperty(shortcut, "IconLocation", iconPath + ",0");
+                SetProperty(shortcut, "Description", "Open every profile of " + project.Name + ".");
+                shortcut.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+            }
+            finally { if (Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell); }
+            NotifyIconChanged(link);
+            return link;
         }
 
         public static string CreateShortcut(string fileName, string chromeExe, ProfileEntry profile,

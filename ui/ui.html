@@ -94,6 +94,28 @@ a{color:#7B68EE;text-decoration:none}
 .ghead .gtag{margin-left:9px}
 .ghead .gmeta{margin-left:10px;font-size:12px;color:#6B6B85}
 .ghead .gacts{margin-left:auto;white-space:nowrap}
+.ghead .gmain{margin-left:12px;white-space:nowrap}
+.ghead .gmain .textbtn{margin-left:0;margin-right:6px}
+.ghead.drop{background:#EDEBFE;box-shadow:inset 0 0 0 2px #7B68EE}
+/* A project's profiles hang under its bar like a tree: a line in the
+   project's colour comes down from the swatch and turns into each row. */
+.row{position:relative}
+.row.inproj{padding-left:80px}
+.elbow{position:absolute;left:56px;top:0;width:18px;height:100%;border-left:2px solid #C9C9D6}
+.elbow.last{height:50%}
+.elbow i{position:absolute;left:0;top:50%;width:16px;border-top:2px solid #C9C9D6;margin-top:-1px}
+.row[draggable=true]{cursor:default}
+.dropout{display:none;margin:8px 14px;padding:12px;border:2px dashed #C9C9D6;border-radius:8px;text-align:center;font-size:12px;color:#6B6B85}
+body.dragging .dropout{display:block}
+.dropout.drop{border-color:#7B68EE;background:#F6F5FF;color:#5B47D6}
+.dotsbtn{width:30px;height:28px;margin-left:4px;border:1px solid #E4E4EA;border-radius:6px;background:#FFFFFF;color:#43435C;font-size:16px;line-height:14px;font-weight:700;vertical-align:middle}
+.dotsbtn:hover{background:#F6F6F9}
+.gmenu{display:none;position:absolute;z-index:50;min-width:190px;padding:5px;background:#FFFFFF;border:1px solid #E4E4EA;border-radius:8px;box-shadow:0 8px 24px rgba(30,30,60,.14)}
+.gmenu button{display:block;width:100%;height:32px;padding:0 10px;border:0;border-radius:5px;background:transparent;text-align:left;font-size:13px;color:#2B2B40}
+.gmenu button:hover{background:#F4F3FB}
+.gmenu button.danger{color:#E11D48}
+.gmenu button.danger:hover{background:#FDEBEF}
+.gmenu hr{margin:4px 2px;border:0;border-top:1px solid #EDEDF1}
 .ghead .swatch{width:22px;height:22px;flex:0 0 22px;border-radius:6px;font-size:11px}
 .ghead.single .swatch{background:#E9E9F0;color:#5A5A74}
 .c-act .textbtn{vertical-align:middle}
@@ -280,6 +302,10 @@ body.dark .textbtn.go{background:#7B68EE;color:#FFFFFF;border-color:#7B68EE}
 body.dark .selbar{background:#2B2545;border-color:#3A3160;color:#A796FF}
 body.dark .selbar.idle{background:#1F1F28;border-color:#2C2C38;color:#A6A6BE}
 body.dark .ghead{background:#1F1F28;border-color:#2C2C38}
+body.dark .gmenu,body.dark .dotsbtn{background:#1F1F28;border-color:#2C2C38;color:#E8E8F0}
+body.dark .gmenu button{color:#E8E8F0}
+body.dark .gmenu button:hover,body.dark .dotsbtn:hover{background:#25253A}
+body.dark .elbow,body.dark .elbow i{border-color:#3A3A4C}
 body.dark .ghead:hover{background:#25253A}
 body.dark .ghead .gname{color:#E8E8F0}
 body.dark .ghead .gmeta,body.dark .chev,body.dark .parkinfo,body.dark .picnone,body.dark .groupempty,body.dark .nowtop span,body.dark .nowrow em{color:#A6A6BE}
@@ -518,6 +544,7 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
     </div>
     <div class="modal-label">DEFAULTS</div>
     <label class="chk"><input id="settingsShortcuts" type="checkbox"/>Add a desktop shortcut for each new profile</label>
+    <label class="chk"><input id="settingsStartup" type="checkbox"/>Start with Windows, in the notification area, so taskbar pictures work from the moment you sign in</label>
     <div class="modal-label">POLICY</div>
     <p>If an extension was ever force-added by this app, this takes that rule back out of Chrome.</p>
     <button class="btn2" onclick="window.external.removePolicy()">Remove the install policy</button>
@@ -625,7 +652,7 @@ function act(i,fn){call(fn,DATA.profiles[i].key)}
 function sact(i,fn){call(fn,DATA.sections[i].id)}
 function dact(i,fn){call(fn,DATA.deleted[i].id)}
 function openSectionAt(i){var id=DATA.sections[i].id;delete shut[id];pickedSection=id;go('list')}
-function openSingles(){delete shut.single;pickedSection='single';go('list')}
+function openSingles(){pickedSection='';go('list');var r=byId('rows');if(r&&r.parentNode){r.parentNode.scrollTop=0}}
 
 function matches(p,q){
   if(!q){return true}
@@ -646,10 +673,16 @@ function picCell(state){
   if(state==='waiting'){return '<span class="picchip wait" title="This app remembers a picture for it, but Chrome has it on a stock avatar because no picture slot was free.">'+ICO.clock+'Waiting</span>'}
   return '<span class="picnone">Chrome default</span>';
 }
+// The tree line a project's row hangs from; the last one stops halfway.
+function elbow(colour,last){
+  return '<span class="elbow'+(last?' last':'')+'" style="border-color:'+colour+'"><i style="border-color:'+colour+'"></i></span>';
+}
 // A profile that is in Chrome. Inside a project it also gets a Close button.
-function rowHtml(p,i,sectIndex,colour){
+// Every row can be dragged onto a project bar.
+function rowHtml(p,i,sectIndex,colour,last){
   var inProject = sectIndex!==undefined && sectIndex!==null;
-  return '<div class="row'+(inProject?' inproj':'')+'"'+(inProject?' style="box-shadow:inset 3px 0 0 '+colour+'"':'')+'>'+
+  return '<div class="row'+(inProject?' inproj':'')+'" draggable="true" ondragstart="dragStart(\'p:'+jsq(p.key)+'\','+(inProject?'true':'false')+')" ondragend="dragEnd()">'+
+    (inProject?elbow(colour,last):'')+
     '<div class="c-tick"><input type="checkbox" '+(ticks[p.key]?'checked="checked" ':'')+'onclick="tick('+i+',this.checked)"/></div>'+
     '<div class="c-name"><img class="av" src="'+p.thumb+'"/>'+
       '<input class="nm" value="'+esc(p.name)+'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/></div>'+
@@ -664,8 +697,9 @@ function rowHtml(p,i,sectIndex,colour){
     '</div></div>';
 }
 // A parked profile: out of Chrome, data kept, waiting in its project.
-function parkedRowHtml(q,sectIndex,j,colour){
-  return '<div class="row inproj parked" style="box-shadow:inset 3px 0 0 '+colour+'">'+
+function parkedRowHtml(q,sectIndex,j,colour,last){
+  return '<div class="row inproj parked" draggable="true" ondragstart="dragStart(\'a:'+jsq(q.id)+'\',true)" ondragend="dragEnd()">'+
+    elbow(colour,last)+
     '<div class="c-tick"></div>'+
     '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><span class="nmtext">'+esc(q.name)+'</span></div>'+
     '<div class="c-site"><span class="parkinfo">Closed &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
@@ -673,13 +707,79 @@ function parkedRowHtml(q,sectIndex,j,colour){
     '<div class="c-act"><button class="textbtn go" title="Bring this profile back into Chrome" onclick="openParked('+sectIndex+','+j+')">Open</button></div>'+
     '</div>';
 }
-function groupHeadHtml(id,cls,swatch,name,tag,meta,actions){
-  return '<div class="ghead'+cls+(shut[id]?' shut':'')+'" id="g-'+esc(id)+'" onclick="toggleGroup(\''+jsq(id)+'\')" title="Click to show or hide its profiles">'+
+// A project bar: fold it with a click, open or close it with the button next
+// to its name, everything else under the ... menu. Profiles dropped on it
+// join the project.
+function groupHeadHtml(id,cls,swatch,name,tag,meta,main,i){
+  return '<div class="ghead'+cls+(shut[id]?' shut':'')+'" id="g-'+esc(id)+'" onclick="toggleGroup(\''+jsq(id)+'\')" title="Click to show or hide its profiles"'+
+    ' ondragenter="dragOver(this)" ondragover="dragOver(this)" ondragleave="dragLeave(this)" ondrop="dropOn(this,\''+jsq(id)+'\')">'+
     '<span class="chev">'+ICO.chev+'</span>'+swatch+
     '<span class="gname">'+esc(name)+'</span>'+
     (tag?'<span class="tag gtag">'+esc(tag)+'</span>':'')+
+    '<span class="gmain" onclick="stop()">'+main+'</span>'+
     '<span class="gmeta">'+meta+'</span>'+
-    '<span class="gacts" onclick="stop()">'+actions+'</span></div>';
+    '<span class="gacts" onclick="stop()"><button class="dotsbtn" title="More for this project" onclick="openGroupMenu(this,'+i+')">&middot;&middot;&middot;</button></span></div>';
+}
+
+/* ------------------------------------------------------- project menu -- */
+var menuFor=-1;
+function openGroupMenu(btn,i){
+  stop();
+  var m=byId('gmenu');
+  if(menuFor===i && m.style.display==='block'){closeGroupMenu();return}
+  menuFor=i;
+  var s=DATA.sections[i];
+  m.innerHTML=
+    '<button onclick="menuDo(\'shortcut\')">Add desktop shortcut</button>'+
+    '<button onclick="menuDo(\'renameSection\')">Rename</button>'+
+    '<hr/>'+
+    '<button onclick="menuDo(\'ungroupSection\')">Ungroup</button>'+
+    '<button class="danger" onclick="menuDo(\'deleteSection\')">Delete</button>';
+  var r=btn.getBoundingClientRect();
+  m.style.display='block';
+  var left=r.right-m.offsetWidth+document.documentElement.scrollLeft;
+  m.style.left=(left<8?8:left)+'px';
+  var top=r.bottom+4;
+  if(top+m.offsetHeight>document.documentElement.clientHeight-8){top=r.top-m.offsetHeight-4}
+  m.style.top=(top+document.documentElement.scrollTop)+'px';
+}
+function closeGroupMenu(){var m=byId('gmenu');if(m){m.style.display='none'}menuFor=-1}
+function menuDo(what){
+  stop();
+  var i=menuFor; closeGroupMenu();
+  if(i<0||!DATA.sections[i]){return}
+  var s=DATA.sections[i];
+  if(what==='shortcut'){said(function(){return bridge().projectShortcut(s.id,GCOL[i%GCOL.length])});return}
+  sact(i,what);
+}
+
+/* ------------------------------------------------------ drag and drop -- */
+// IE11 drag and drop: the dragged profile is kept here as well, because
+// the page only hands over plain text.
+var dragging='';
+function dragStart(what,inProject){
+  dragging=what;
+  try{window.event.dataTransfer.setData('Text',what);window.event.dataTransfer.effectAllowed='move'}catch(e){}
+  if(inProject){document.body.className+=' dragging'}
+  closeGroupMenu();
+}
+function dragEnd(){
+  dragging='';
+  document.body.className=document.body.className.replace(/\s*dragging/g,'');
+  var all=document.querySelectorAll?document.querySelectorAll('.drop'):[],i;
+  for(i=0;i<all.length;i++){all[i].className=all[i].className.replace(/\s*drop\b/g,'')}
+}
+function dragOver(el){
+  if(!dragging){return}
+  var e=window.event; if(e){e.returnValue=false;if(e.preventDefault){e.preventDefault()}try{e.dataTransfer.dropEffect='move'}catch(x){}}
+  if(!/\bdrop\b/.test(el.className)){el.className+=' drop'}
+}
+function dragLeave(el){el.className=el.className.replace(/\s*drop\b/g,'')}
+function dropOn(el,projectId){
+  var e=window.event; if(e){e.returnValue=false;if(e.preventDefault){e.preventDefault()}}
+  var what=dragging; dragEnd();
+  if(!what){return}
+  said(function(){return bridge().moveToProject(what,projectId)});
 }
 function toggleGroup(id){if(shut[id]){delete shut[id]}else{shut[id]=true}renderList()}
 function countText(open,parked){
@@ -693,18 +793,13 @@ function renderList(){
       '<p>No Chrome profiles yet. Create a batch on the Home page.</p></div>';
     return;
   }
-  // Single profiles: in Chrome and in no project.
+  // Profiles in no project come first, as plain rows. Dragging a project's
+  // profile shows a place up here to drop it out of its project.
+  h += '<div class="dropout" ondragenter="dragOver(this)" ondragover="dragOver(this)" ondragleave="dragLeave(this)" ondrop="dropOn(this,\'\')">Drop here to take it out of its project</div>';
   var singles=[];
   for(i=0;i<DATA.profiles.length;i++){var p=DATA.profiles[i];if(!p.sect && matches(p,q)){singles.push(i)}}
-  if(singles.length || !q){
-    h += groupHeadHtml('single',' single','<span class="swatch" style="margin-right:10px">'+ICO.check.replace('class="ico"','class="ico" style="width:12px;height:12px"')+'</span>',
-      'Single profiles','',singles.length+(singles.length===1?' profile':' profiles'),'');
-    if(!shut.single){
-      for(j=0;j<singles.length;j++){h += rowHtml(DATA.profiles[singles[j]],singles[j])}
-      if(!singles.length){h+='<div class="groupempty">Every profile is in a project.</div>'}
-    }
-    shown+=singles.length;
-  }
+  for(j=0;j<singles.length;j++){h += rowHtml(DATA.profiles[singles[j]],singles[j])}
+  shown+=singles.length;
   // Then each project with its open and parked profiles.
   for(i=0;i<DATA.sections.length;i++){
     var s=DATA.sections[i], colour=GCOL[i%GCOL.length], open=s.members||[], parked=s.parkedList||[];
@@ -712,18 +807,16 @@ function renderList(){
     for(j=0;j<open.length;j++){var k=profileIndex(open[j].key);if(k>=0 && matches(DATA.profiles[k],q)){openIdx.push(k)}}
     for(j=0;j<parked.length;j++){if(!q || (parked[j].name||'').toLowerCase().indexOf(q.toLowerCase())>=0 || (s.name||'').toLowerCase().indexOf(q.toLowerCase())>=0){parkIdx.push(j)}}
     if(q && !openIdx.length && !parkIdx.length){continue}
-    var acts =
+    var main =
       (parked.length ? '<button class="textbtn go" onclick="openSection('+i+')">Open project</button>' : '')+
-      (open.length ? '<button class="textbtn" onclick="sact('+i+',\'closeSection\')">Close project</button>' : '')+
-      '<button class="textbtn" onclick="sact('+i+',\'renameSection\')">Rename</button>'+
-      '<button class="textbtn" onclick="sact('+i+',\'ungroupSection\')">Ungroup</button>'+
-      '<button class="textbtn" onclick="sact('+i+',\'deleteSection\')">Delete</button>';
+      (open.length ? '<button class="textbtn" onclick="sact('+i+',\'closeSection\')">Close project</button>' : '');
     h += groupHeadHtml(s.id,'','<span class="swatch" style="background:'+colour+';margin-right:10px">'+esc((s.tag||s.name||'?').substring(0,1).toUpperCase())+'</span>',
-      s.name,s.tag,(open.length||parked.length)?countText(open.length,parked.length):'Empty',acts);
+      s.name,s.tag,(open.length||parked.length)?countText(open.length,parked.length):'Empty',main,i);
     if(!shut[s.id]){
-      for(j=0;j<openIdx.length;j++){h += rowHtml(DATA.profiles[openIdx[j]],openIdx[j],i,colour)}
-      for(j=0;j<parkIdx.length;j++){h += parkedRowHtml(parked[parkIdx[j]],i,parkIdx[j],colour)}
-      if(!open.length && !parked.length){h+='<div class="groupempty">Nothing in this project yet. Tick profiles above and press &ldquo;Put in a project&rdquo;.</div>'}
+      var total=openIdx.length+parkIdx.length, n=0;
+      for(j=0;j<openIdx.length;j++){n++;h += rowHtml(DATA.profiles[openIdx[j]],openIdx[j],i,colour,n===total)}
+      for(j=0;j<parkIdx.length;j++){n++;h += parkedRowHtml(parked[parkIdx[j]],i,parkIdx[j],colour,n===total)}
+      if(!open.length && !parked.length){h+='<div class="groupempty">Nothing in this project yet. Drag profiles onto its bar, or tick them and press &ldquo;Put in a project&rdquo;.</div>'}
     }
     shown += openIdx.length+parkIdx.length;
   }
@@ -856,6 +949,8 @@ function setStats(profiles,extensions,shortcuts){
   byId('statProfiles').innerHTML=profiles;
 }
 function setShortcutDefault(value){byId('shortcuts').checked=value;byId('settingsShortcuts').checked=value}
+var startupOn=true;
+function setStartupDefault(value){startupOn=!!value;byId('settingsStartup').checked=startupOn}
 function setExtensionUi(url,enabled){
   byId('extensionUrl').value=url||'';byId('autoInstallExtension').checked=enabled;
   byId('setupExtensionUrl').value=url||'';byId('setupAutoInstall').checked=enabled;
@@ -880,12 +975,15 @@ function chooseSettingsChrome(){var c=bridge().chooseChrome();if(c){byId('settin
 function openSettings(){
   byId('settingsPath').value=byId('chromePath').value;
   byId('settingsShortcuts').checked=byId('shortcuts').checked;
+  byId('settingsStartup').checked=startupOn;
   byId('settingsOverlay').style.display='flex';
 }
 function saveSettings(){
   var path=byId('settingsPath').value, shortcuts=byId('settingsShortcuts').checked;
   byId('chromePath').value=path; byId('shortcuts').checked=shortcuts;
   bridge().saveSettings(path,shortcuts);
+  var startup=byId('settingsStartup').checked;
+  if(startup!==startupOn){startupOn=startup;try{bridge().setStartWithWindows(startup)}catch(e){}}
   closeOverlay('settingsOverlay');
 }
 function openExtensionsSetup(){
@@ -954,5 +1052,10 @@ clearActivity();
 updateCount();
 go('overview');
 pull();
+</script>
+<div class="gmenu" id="gmenu" onclick="stop()"></div>
+<script>
+document.onclick=function(){closeGroupMenu()};
+document.onkeydown=function(){var e=window.event;if(e&&e.keyCode===27){closeGroupMenu()}};
 </script>
 </body></html>

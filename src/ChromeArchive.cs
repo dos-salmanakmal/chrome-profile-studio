@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -549,7 +549,7 @@ namespace ChromeProfileStudio
             return Path.Combine(SafetyRoot, name);
         }
 
-        private static void DropSafetyCopy(string key)
+        public static void DropSafetyCopy(string key)
         {
             try
             {

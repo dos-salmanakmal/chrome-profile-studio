@@ -254,6 +254,18 @@ namespace ChromeProfileStudio
         // The same as clicking the window's X: Chrome saves its tabs first.
         public static void CloseWindow(IntPtr hwnd) { PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
 
+        // Brings a window up from the taskbar, restoring it if minimised.
+        public static void BringToFront(IntPtr hwnd)
+        {
+            if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        }
+
+        private const int SW_RESTORE = 9;
+        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int command);
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+
         private const int WM_CLOSE = 0x0010;
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 

@@ -205,6 +205,9 @@ namespace ChromeProfileStudio
             public string Name;
             public int Avatar = -1;
             public string ArchiveId = "";
+            // Set when the profile was moved to a new folder while Chrome
+            // ran (rename or new picture): Chrome's old menu entry leads here.
+            public string MovedTo = "";
         }
 
         private static string pathOverride;
@@ -240,6 +243,7 @@ namespace ChromeProfileStudio
                         item.Name = values.ContainsKey("name") ? Jsn.Str(values, "name") : null;
                         item.Avatar = Jsn.Int(values, "avatar", -1);
                         item.ArchiveId = Jsn.Str(values, "archive") ?? "";
+                        item.MovedTo = Jsn.Str(values, "moved") ?? "";
                         queue[pair.Key] = item;
                     }
                 }
@@ -261,6 +265,7 @@ namespace ChromeProfileStudio
                     if (pair.Value.Name != null) values["name"] = pair.Value.Name;
                     values["avatar"] = pair.Value.Avatar;
                     values["archive"] = pair.Value.ArchiveId ?? "";
+                    if (!String.IsNullOrEmpty(pair.Value.MovedTo)) values["moved"] = pair.Value.MovedTo;
                     profiles[pair.Key] = values;
                 }
                 var root = new Dictionary<string, object>();
@@ -284,7 +289,7 @@ namespace ChromeProfileStudio
         public static void QueueRemove(string dir)
         {
             Pending item = Slot(dir);
-            item.Remove = true; item.Add = false; item.Name = null; item.Avatar = -1;
+            item.Remove = true; item.Add = false; item.Name = null; item.Avatar = -1; item.MovedTo = "";
             SaveQueue();
         }
 
@@ -301,7 +306,7 @@ namespace ChromeProfileStudio
         public static void QueueAdd(string dir, string name, int avatar)
         {
             Pending item = Slot(dir);
-            item.Remove = false; item.Add = true; item.Name = name; item.Avatar = avatar; item.ArchiveId = "";
+            item.Remove = false; item.Add = true; item.Name = name; item.Avatar = avatar; item.ArchiveId = ""; item.MovedTo = "";
             SaveQueue();
         }
 
@@ -451,6 +456,93 @@ namespace ChromeProfileStudio
 
         public static void SetChromeExe(string exe) { chromeExe = exe; }
 
+        // ----------------------------------------------- moving a profile --
+        // Chrome keeps its own copy of every profile's name and picture and
+        // ignores a new one in Preferences when the profile restarts
+        // (measured 14 Dec 2026). A folder it has never seen is read fresh,
+        // though, so a rename or new picture with Chrome open moves the
+        // profile to a new folder. Its old entry stays in Chrome's menu until
+        // Chrome exits; opening it from there is sent on to the new folder.
+        // Returns the profile in its new folder, or null if it stayed put.
+        public static ProfileEntry Relocate(IWin32Window owner, ProfileEntry profile, string because, bool ask, out bool wasOpen)
+        {
+            wasOpen = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile)).Count > 0;
+            if (!FreeProfiles(owner, new List<ProfileEntry> { profile }, because, ask)) return null;
+
+            string newDir = ChromeData.NextProfileDirName(profile.UserDataDir);
+            var moved = new ProfileEntry();
+            moved.UserDataDir = profile.UserDataDir;
+            moved.ProfileDir = newDir;
+            moved.Name = profile.Name;
+            moved.AvatarIndex = profile.AvatarIndex;
+            try { Directory.Move(profile.FolderPath, moved.FolderPath); }
+            catch (Exception error)
+            {
+                MessageBox.Show(owner, "Could not move \"" + profile.Name + "\" to its new folder: " + error.Message +
+                    "\r\n\r\nNothing was changed." + (wasOpen ? " Open it again from the list." : ""),
+                    "Not changed", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return null;
+            }
+
+            // Chrome treats the moved folder as a profile it has not opened
+            // before and starts it on a New Tab unless it is set to continue
+            // where it left off (the same setting a reopened project gets).
+            try { SecurePrefs.SetRestoreLastSession(moved.FolderPath); } catch { }
+
+            QueueAdd(newDir, profile.Name, profile.AvatarIndex);
+            Pending old = Slot(profile.ProfileDir);
+            old.Remove = true; old.Add = false; old.Name = null; old.Avatar = -1; old.ArchiveId = ""; old.MovedTo = newDir;
+            SaveQueue();
+
+            // Everything the app knows about it follows it to the new folder,
+            // and the old folder is not mistaken for a deletion in Chrome.
+            AppRecord.Move(profile.Key, moved.Key);
+            Archive.MarkHandled(profile.Key);
+            Archive.DropSafetyCopy(profile.Key);
+            Taskbar.Forget();
+            return moved;
+        }
+
+        // Opens a moved profile again; its tabs come back (see Relocate).
+        public static void Relaunch(string chromeExe, ProfileEntry profile) { Launch(chromeExe, profile); }
+
+        // Chrome's old entry for a moved profile was opened, and Chrome built
+        // a blank profile in the old folder. Close it and open the real one.
+        private static string Redirect(string dir, string movedTo)
+        {
+            var blank = new ProfileEntry();
+            blank.UserDataDir = ChromeData.UserDataRoot;
+            blank.ProfileDir = dir;
+            foreach (IntPtr window in Taskbar.WindowsWithAppId(Taskbar.AppIdFor(blank))) Taskbar.CloseWindow(window);
+            DateTime deadline = DateTime.UtcNow.AddSeconds(10);
+            while (!FolderFree(blank.FolderPath))
+            {
+                if (DateTime.UtcNow > deadline) return null;
+                Application.DoEvents();
+                Thread.Sleep(250);
+            }
+            try { Directory.Delete(blank.FolderPath, true); }
+            catch { return null; }
+
+            // Moved more than once: follow it to where it is now.
+            for (int hop = 0; hop < 10; hop++)
+            {
+                Pending next;
+                if (!Queue().TryGetValue(movedTo, out next) || String.IsNullOrEmpty(next.MovedTo)) break;
+                movedTo = next.MovedTo;
+            }
+            var real = new ProfileEntry();
+            real.UserDataDir = ChromeData.UserDataRoot;
+            real.ProfileDir = movedTo;
+            if (!Directory.Exists(real.FolderPath)) return null;
+            ProfileEntry found = ChromeData.Find(real.Key);
+            if (found != null) real = found;
+            List<IntPtr> open = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(real));
+            if (open.Count > 0) foreach (IntPtr window in open) Taskbar.BringToFront(window);
+            else Launch(chromeExe, real);
+            return "Chrome's old menu entry was opened, so \"" + (real.Name ?? movedTo) + "\" was opened instead.";
+        }
+
         private static void Tick()
         {
             if (busy || Queue().Count == 0) return;
@@ -471,7 +563,9 @@ namespace ChromeProfileStudio
                     DateTime last;
                     if (lastTry.TryGetValue(pair.Key, out last) && (DateTime.UtcNow - last).TotalSeconds < 10) continue;
                     lastTry[pair.Key] = DateTime.UtcNow;
-                    string said = Reclaim(pair.Key, pair.Value.ArchiveId);
+                    string said = String.IsNullOrEmpty(pair.Value.MovedTo)
+                        ? Reclaim(pair.Key, pair.Value.ArchiveId)
+                        : Redirect(pair.Key, pair.Value.MovedTo);
                     if (!String.IsNullOrEmpty(said)) Raise(said);
                 }
             }
@@ -491,6 +585,12 @@ namespace ChromeProfileStudio
         private static string Reclaim(string dir, string archiveId)
         {
             ArchivedProfile entry = Archive.ById(archiveId);
+            // Already back, in another folder: send the old entry there.
+            if (entry != null && entry.Restored && !String.IsNullOrEmpty(entry.RestoredKey))
+            {
+                ProfileEntry back = ChromeData.Find(entry.RestoredKey);
+                return back == null ? null : Redirect(dir, back.ProfileDir);
+            }
             if (entry == null || entry.Restored || !Directory.Exists(entry.FolderPath)) return null;
             Project project = Projects.ById(entry.Project);
             if (project == null) return null;

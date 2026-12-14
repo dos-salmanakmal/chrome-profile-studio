@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Accessibility;
 using System.Diagnostics;
 using System.Drawing;
@@ -14,11 +14,104 @@ namespace ChromeProfileStudio
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new StudioForm());
+            string request = Requests.From(args);
+            bool first;
+            using (var single = new Mutex(true, @"Local\ChromeProfileStudio.Single", out first))
+            {
+                // One copy at a time: it runs on in the notification area, so
+                // a second start only hands its request to the first.
+                if (!first) { Requests.Send(request == Requests.Tray ? Requests.Show : request); return; }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new StudioForm(request));
+                GC.KeepAlive(single);
+            }
+        }
+    }
+
+    // What a start of the exe asks the running app to do: show its window,
+    // stay in the notification area (a start with Windows), or open a
+    // project (its desktop shortcut).
+    internal static class Requests
+    {
+        public const string Show = "show";
+        public const string Tray = "tray";
+        public const string OpenProject = "open-project:";
+
+        private static string FilePath
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChromeProfileStudio", "request.txt"); }
+        }
+        private const string EventName = @"Local\ChromeProfileStudio.Request";
+
+        public static string From(string[] args)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (String.Equals(args[i], "--tray", StringComparison.OrdinalIgnoreCase)) return Tray;
+                if (String.Equals(args[i], "--open-project", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    return OpenProject + args[i + 1];
+            }
+            return Show;
+        }
+
+        [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+
+        public static void Send(string request)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                File.WriteAllText(FilePath, request);
+                // This start was a click, so it may bring windows forward;
+                // pass that on to the running app.
+                AllowSetForegroundWindow(-1);
+                using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, EventName)) signal.Set();
+            }
+            catch { }
+        }
+
+        // Calls back on a worker thread each time another start sends one.
+        public static void Listen(Action<string> onRequest)
+        {
+            var worker = new Thread(delegate ()
+            {
+                using (var signal = new EventWaitHandle(false, EventResetMode.AutoReset, EventName))
+                {
+                    while (true)
+                    {
+                        signal.WaitOne();
+                        string request = Show;
+                        try { if (File.Exists(FilePath)) { request = File.ReadAllText(FilePath).Trim(); File.Delete(FilePath); } }
+                        catch { }
+                        try { onRequest(request); } catch { }
+                    }
+                }
+            });
+            worker.IsBackground = true;
+            worker.Start();
+        }
+    }
+
+    // Starting with Windows: a value under the user's Run key, nothing else.
+    internal static class Startup
+    {
+        private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string ValueName = "Chrome Profile Studio";
+
+        public static void Set(bool on)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey))
+                {
+                    if (on) key.SetValue(ValueName, "\"" + Application.ExecutablePath + "\" --tray");
+                    else if (key.GetValue(ValueName) != null) key.DeleteValue(ValueName, false);
+                }
+            }
+            catch { }
         }
     }
 
@@ -61,6 +154,92 @@ namespace ChromeProfileStudio
         private string ProfilesRoot { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChromeProfileStudio", "Profiles"); } }
         private string SettingsFile { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChromeProfileStudio", "settings.ini"); } }
 
+        // Runs on in the notification area so the taskbar pictures keep
+        // working: the window's X hides it, and Quit there really stops it.
+        private NotifyIcon tray;
+        private bool quitting;
+        private bool startWithWindows = true;
+        private bool trayHintShown;
+        private bool startHidden;
+        private string firstRequest;
+
+        public StudioForm(string request) : this()
+        {
+            firstRequest = request;
+            startHidden = request != Requests.Show;
+            Requests.Listen(delegate (string r) { try { BeginInvoke((Action)delegate { HandleRequest(r); }); } catch { } });
+        }
+
+        // A start that should not show the window keeps it hidden, while
+        // its handle still exists for the watchers and messages.
+        protected override void SetVisibleCore(bool value)
+        {
+            if (startHidden && value)
+            {
+                startHidden = false;
+                if (!IsHandleCreated) CreateHandle();
+                if (firstRequest != null && firstRequest.StartsWith(Requests.OpenProject))
+                    BeginInvoke((Action)delegate { HandleRequest(firstRequest); });
+                value = false;
+            }
+            base.SetVisibleCore(value);
+        }
+
+        private void HandleRequest(string request)
+        {
+            if (request == null || request == Requests.Tray) return;
+            if (request.StartsWith(Requests.OpenProject))
+            {
+                string said;
+                try { said = PanelBusy() ?? Panel.OpenProjectQuietly(request.Substring(Requests.OpenProject.Length)); }
+                catch (Exception error) { said = "Could not open that project: " + error.Message; }
+                if (!String.IsNullOrEmpty(said))
+                {
+                    SetStatus(said);
+                    UiInvoke("profilesChanged");
+                    if (!Visible && tray != null) tray.ShowBalloonTip(4000, "Chrome Profile Studio", said, ToolTipIcon.Info);
+                }
+                return;
+            }
+            ShowFromTray();
+        }
+
+        private void ShowFromTray()
+        {
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Maximized;
+            Activate();
+            BringToFront();
+        }
+
+        private void BuildTray()
+        {
+            tray = new NotifyIcon();
+            tray.Icon = Icon;
+            tray.Text = "Chrome Profile Studio";
+            var menu = new ContextMenu();
+            menu.MenuItems.Add("Open Chrome Profile Studio", delegate { ShowFromTray(); });
+            menu.MenuItems.Add("-");
+            menu.MenuItems.Add("Quit", delegate { Quit(); });
+            tray.ContextMenu = menu;
+            tray.DoubleClick += delegate { ShowFromTray(); };
+            tray.Visible = true;
+        }
+
+        private void Quit()
+        {
+            if (batchRunning) { ShowFromTray(); return; }
+            quitting = true;
+            Close();
+        }
+
+        internal void SetStartWithWindows(bool on)
+        {
+            startWithWindows = on;
+            Startup.Set(on);
+            PersistSettings();
+        }
+
         public StudioForm()
         {
             Text = "Chrome Profile Studio"; StartPosition = FormStartPosition.CenterScreen;
@@ -69,12 +248,33 @@ namespace ChromeProfileStudio
             BuildUi();
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
-                if (!batchRunning) return;
+                if (batchRunning)
+                {
+                    e.Cancel = true;
+                    quitting = false;
+                    MessageBox.Show(this, "Please let profile creation and extension installation finish first. The browser install confirmations are being handled for the new profiles.",
+                        "Installation in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                if (quitting || e.CloseReason != CloseReason.UserClosing) return;
+                // The X hides the window; the app keeps the taskbar pictures
+                // right from the notification area.
                 e.Cancel = true;
-                MessageBox.Show(this, "Please let profile creation and extension installation finish first. The browser install confirmations are being handled for the new profiles.",
-                    "Installation in progress", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Hide();
+                if (!trayHintShown && tray != null)
+                {
+                    trayHintShown = true;
+                    PersistSettings();
+                    tray.ShowBalloonTip(6000, "Still running",
+                        "Chrome Profile Studio keeps your taskbar pictures right from here. Right-click this icon and choose Quit to stop it.",
+                        ToolTipIcon.Info);
+                }
             };
+            FormClosed += delegate { if (tray != null) { tray.Visible = false; tray.Dispose(); } };
             WindowState = FormWindowState.Maximized;
+            BuildTray();
+            Startup.Set(startWithWindows);
+            StartWatchers();
         }
 
         private static Icon CreateStudioIcon()
@@ -139,22 +339,6 @@ namespace ChromeProfileStudio
             RefreshRecentActivity();
             try
             {
-                int restored = Pictures.ReapplyChangedPictures(chromePath.Text);
-                if (restored > 0) SetStatus(restored + " profile picture(s) had been reset by Chrome and were put back.");
-            }
-            catch { }
-            // Gives each open profile window its picture on the taskbar.
-            Taskbar.StartWatching();
-            // Writes changes made while Chrome was open once Chrome exits, and
-            // swaps a parked profile back in if Chrome rebuilds it blank.
-            ChromeLive.Changed += delegate(string line)
-            {
-                UiInvoke("profilesChanged");
-                if (!String.IsNullOrEmpty(line)) SetStatus(line);
-            };
-            ChromeLive.StartWatching(chromePath.Text);
-            try
-            {
                 // Chrome leaves nothing behind when it deletes a profile, so the
                 // app keeps its own copy of the small valuable part of each one.
                 // Catching up happens first; the copying runs out of the way.
@@ -172,8 +356,31 @@ namespace ChromeProfileStudio
             catch { }
             UiInvoke("setChromePath", chromePath.Text);
             UiInvoke("setShortcutDefault", desktopShortcuts.Checked);
+            UiInvoke("setStartupDefault", startWithWindows);
             UiInvoke("setExtensionUi", extensionUrl.Text, autoInstallExtension.Checked);
             UiInvoke("updateRange");
+        }
+
+        // Started with the window, shown or not, so a start with Windows
+        // keeps the taskbar pictures and Chrome's list right from the outset.
+        private void StartWatchers()
+        {
+            try
+            {
+                int restored = Pictures.ReapplyChangedPictures(chromePath.Text);
+                if (restored > 0) SetStatus(restored + " profile picture(s) had been reset by Chrome and were put back.");
+            }
+            catch { }
+            // Gives each open profile window its picture on the taskbar.
+            Taskbar.StartWatching();
+            // Writes changes made while Chrome was open once Chrome exits, and
+            // swaps a parked profile back in if Chrome rebuilds it blank.
+            ChromeLive.Changed += delegate(string line)
+            {
+                UiInvoke("profilesChanged");
+                if (!String.IsNullOrEmpty(line)) SetStatus(line);
+            };
+            ChromeLive.StartWatching(chromePath.Text);
         }
 
         internal void UiInvoke(string function, params object[] args)
@@ -261,7 +468,8 @@ namespace ChromeProfileStudio
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SettingsFile));
                 File.WriteAllLines(SettingsFile, new[] { chromePath.Text, provider, desktopShortcuts.Checked ? "1" : "0",
-                    extensionUrl.Text ?? "", autoInstallExtension.Checked ? "1" : "0" });
+                    extensionUrl.Text ?? "", autoInstallExtension.Checked ? "1" : "0",
+                    startWithWindows ? "1" : "0", trayHintShown ? "1" : "0" });
             }
             catch { }
         }
@@ -277,6 +485,8 @@ namespace ChromeProfileStudio
                 if (values.Length > 2) desktopShortcuts.Checked = values[2] == "1";
                 if (values.Length > 3) extensionUrl.Text = values[3];
                 if (values.Length > 4) autoInstallExtension.Checked = values[4] == "1";
+                if (values.Length > 5) startWithWindows = values[5] != "0";
+                if (values.Length > 6) trayHintShown = values[6] == "1";
             }
             catch { }
         }
@@ -661,6 +871,9 @@ private static bool CleanupOwnedInstallPolicy()
         public string deleteSection(string id) { return Guarded(delegate { return owner.Panel.DeleteSection(id); }); }
         public string restoreDeleted(string id) { return Guarded(delegate { return owner.Panel.RestoreDeleted(id); }); }
         public string forgetDeleted(string id) { return Guarded(delegate { return owner.Panel.ForgetDeleted(id); }); }
+        public string moveToProject(string what, string projectId) { return Guarded(delegate { return owner.Panel.MoveToProject(what, projectId); }); }
+        public string projectShortcut(string id, string colour) { return Guarded(delegate { return owner.Panel.ProjectShortcut(id, colour); }); }
+        public void setStartWithWindows(bool on) { owner.SetStartWithWindows(on); }
         public void selectProvider(string selectedProvider) { owner.SelectProvider(selectedProvider); }
         public string chooseChrome() { return owner.ChooseChrome(); }
         public void openManager() { owner.OpenManager(null, EventArgs.Empty); }
