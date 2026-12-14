@@ -214,6 +214,11 @@ body.dragging .dropout{display:block}
 .content{display:flex;align-items:flex-start}
 .card{border:1px solid #E6E6EB;border-radius:9px;padding:16px}
 .batch{flex:2;min-width:0;margin-right:14px}
+.fld:-ms-input-placeholder{color:#A9A9BC}
+.fld::placeholder{color:#A9A9BC}
+.search:-ms-input-placeholder{color:#A9A9BC}
+.search::placeholder{color:#A9A9BC}
+#pane-add .batch{margin-right:0;max-width:980px}
 .listcard{flex:2.7;min-width:0;margin-right:14px;padding:0;overflow:hidden}
 .listcard .toolbar{border-bottom:1px solid #EDEDF1}
 .recent{flex:1;min-width:0}
@@ -471,21 +476,6 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
         </div>
       </div>
 
-      <div class="recent">
-        <div class="card">
-          <h2 class="cardtitle">Add one profile</h2>
-          <div class="group">
-            <label class="lbl" for="addName">Name</label>
-            <input id="addName" class="fld" type="text" placeholder="Admin"/>
-          </div>
-          <div class="group">
-            <label class="lbl" for="addSite">Website it opens</label>
-            <input id="addSite" class="fld" type="text" placeholder="https://app.example.com"/>
-            <p class="hint">Uses the options of the batch beside it.</p>
-          </div>
-          <div class="formfoot"><span></span><button class="bigbtn" onclick="addOne()">Create it</button></div>
-        </div>
-      </div>
     </div>
    </div>
   </div>
@@ -1021,14 +1011,7 @@ function createProfiles(){
     byId('shortcuts').checked,byId('continueSession').checked,
     byId('autoInstallExtension').checked,byId('extensionUrl').value);
 }
-function openAdd(){go('add');byId('addSite').value=byId('addSite').value||byId('batchWebsite').value;try{byId('addName').focus()}catch(e){}}
-function addOne(){
-  var name=byId('addName').value.replace(/^\s+|\s+$/g,'');
-  if(!name){alert('Give the profile a name first.');return}
-  byId('addName').value='';
-  bridge().createNamed(name,byId('addSite').value,byId('shortcuts').checked,
-    byId('continueSession').checked,byId('autoInstallExtension').checked,byId('extensionUrl').value);
-}
+function openAdd(){go('add');try{byId('profileNames').focus()}catch(e){}}
 function openNumbered(){byId('numberedOverlay').style.display='flex';updateRange()}
 function updateRange(){
   var a=parseInt(byId('first').value,10), b=parseInt(byId('last').value,10);
