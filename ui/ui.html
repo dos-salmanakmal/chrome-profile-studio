@@ -669,6 +669,9 @@ body.dark .hacts .iconbtn{background:#2A2D34;border-color:#34373F;color:#E8EAF0}
 .gnode .swatch{width:22px;height:22px;flex:0 0 22px;margin-right:8px;font-size:10px}
 .gnode b{font-size:17px;margin-right:8px}
 .gn{font-size:12px}
+
+select.fld{padding:0 10px;cursor:pointer}
+select.fld::-ms-expand{border:0;background:transparent;color:#7A7E89}
 </style>
 </head>
 <body>
@@ -782,6 +785,11 @@ body.dark .hacts .iconbtn{background:#2A2D34;border-color:#34373F;color:#E8EAF0}
           <label class="lbl" for="batchWebsite">Website every new profile opens</label>
           <input id="batchWebsite" class="fld" type="text" placeholder="https://app.example.com"/>
           <p class="hint">Leave empty for a blank tab. Give one profile its own address with <code>Admin | https://admin.example.com</code></p>
+        </div>
+        <div class="group">
+          <label class="lbl" for="batchProject">Put them in a project</label>
+          <select id="batchProject" class="fld"><option value="">No project</option></select>
+          <p class="hint" id="batchProjectHint">Or put them in a project later, by dragging them onto its bar.</p>
         </div>
         <div class="group">
           <label class="lbl" for="chromePath">Chrome executable path</label>
@@ -950,7 +958,7 @@ function go(name){
 function render(){
   paintStats();
   say(DATA.summary||'');
-  paintNow(); renderSlots();
+  paintNow(); renderSlots(); fillBatchProjects();
   if(page==='list'){renderList();refreshSelbar()}
   else if(page==='deleted'){renderDeleted()}
 }
@@ -1472,7 +1480,7 @@ function createProfiles(){
   if(nameLines().length===0){alert('Type at least one profile name, one per line.');return}
   bridge().createNamed(byId('profileNames').value,byId('batchWebsite').value,
     byId('shortcuts').checked,byId('continueSession').checked,
-    byId('autoInstallExtension').checked,byId('extensionUrl').value);
+    byId('autoInstallExtension').checked,byId('extensionUrl').value,byId('batchProject').value);
 }
 function openAdd(){go('add');try{byId('profileNames').focus()}catch(e){}}
 function openNumbered(){byId('numberedOverlay').style.display='flex';updateRange()}
@@ -1497,7 +1505,23 @@ function createNumbered(){
   closeOverlay('numberedOverlay');
   bridge().createNamed(lines.join('\n'),byId('batchWebsite').value,
     byId('shortcuts').checked,byId('continueSession').checked,
-    byId('autoInstallExtension').checked,byId('extensionUrl').value);
+    byId('autoInstallExtension').checked,byId('extensionUrl').value,byId('batchProject').value);
+}
+// The batch form's project list follows the projects there are now.
+function fillBatchProjects(){
+  var sel=byId('batchProject'); if(!sel){return}
+  var keep=sel.value, h='<option value="">No project</option>', i, found=false;
+  for(i=0;i<DATA.sections.length;i++){var s=DATA.sections[i];if(s.id===keep){found=true}h+='<option value="'+esc(s.id)+'">'+esc(s.name)+(s.tag?' ('+esc(s.tag)+')':'')+'</option>'}
+  sel.outerHTML='<select id="batchProject" class="fld" onchange="batchProjectHint()">'+h+'</select>';
+  byId('batchProject').value=found?keep:'';
+  batchProjectHint();
+}
+function batchProjectHint(){
+  var sel=byId('batchProject'), out=byId('batchProjectHint'); if(!sel||!out){return}
+  var i, s=null;
+  for(i=0;i<DATA.sections.length;i++){if(DATA.sections[i].id===sel.value){s=DATA.sections[i]}}
+  out.innerHTML = s ? 'They are named the project\'s way, for example <code>'+esc(s.example||'')+'</code>, and sit in it from the start.'
+                    : 'Or put them in a project later, by dragging them onto its bar.';
 }
 function initializeUi(path,profiles,extensions,shortcuts){
   setChromePath(path);setStats(profiles,extensions,shortcuts);updateRange();updateCount();

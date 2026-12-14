@@ -145,6 +145,8 @@ namespace ChromeProfileStudio
         private string websiteForBatch = "";
         private bool restoreSession = true;
         private System.Collections.Generic.Dictionary<string, string> perLineWebsites;
+        // The project a batch goes straight into, or null.
+        private Project batchProject;
         // The profile list, sections and archive are pages of this window now,
         // drawn by ui.html; this is what they act through.
         private ProfilePanel panel;
@@ -583,8 +585,9 @@ namespace ChromeProfileStudio
 
         // Numbered and named batches are the same job: a list of profile names.
         internal void CreateNamedProfiles(string namesText, string website, bool shortcuts,
-            bool continueWhereLeftOff, bool installExtension, string storeUrl)
+            bool continueWhereLeftOff, bool installExtension, string storeUrl, string projectId)
         {
+            batchProject = String.IsNullOrEmpty(projectId) ? null : Projects.ById(projectId);
             if (batchRunning) return;
             activity.Items.Clear();
             UiInvoke("clearActivity");
@@ -618,8 +621,8 @@ namespace ChromeProfileStudio
             websiteForBatch = website;
             restoreSession = continueWhereLeftOff;
             perLineWebsites = websites;
-            RunCreation(names, website, shortcuts, continueWhereLeftOff, installExtension, storeUrl);
-            perLineWebsites = null;
+            try { RunCreation(names, website, shortcuts, continueWhereLeftOff, installExtension, storeUrl); }
+            finally { perLineWebsites = null; batchProject = null; }
         }
 
         private void RunCreation(System.Collections.Generic.List<string> names, string website, bool shortcuts,
@@ -629,7 +632,7 @@ namespace ChromeProfileStudio
             int skipped = 0;
             foreach (string name in names)
             {
-                if (ChromeData.NameExists(name)) skipped++;
+                if (ChromeData.NameExists(Projects.NameIn(batchProject, name))) skipped++;
                 else wanted.Add(name);
             }
             if (wanted.Count == 0)
@@ -664,21 +667,26 @@ namespace ChromeProfileStudio
                     try
                     {
                         int slot = AvatarCatalog.PlaceholderIndex;
-                        ProfileEntry made = ChromeData.CreateProfile(name, slot, continueWhereLeftOff);
+                        // Straight into the project: Chrome is closed, so the
+                        // profile is simply born with the project's name.
+                        string shown = Projects.NameIn(batchProject, name);
+                        ProfileEntry made = ChromeData.CreateProfile(shown, slot, continueWhereLeftOff);
                         existing.Add(made);
                         string site = website;
                         if (perLineWebsites != null && perLineWebsites.ContainsKey(name)) site = perLineWebsites[name];
-                        AppRecord.For(made.Key).Website = (site ?? "").Trim();
+                        ProfileNote note = AppRecord.For(made.Key);
+                        note.Website = (site ?? "").Trim();
+                        if (batchProject != null) { note.BaseName = name; note.Project = batchProject.Id; }
                         AppRecord.Save();
                         created.Add(made);
-                        AddActivity(name + "   CREATED");
+                        AddActivity(shown + "   CREATED");
                         if (shortcuts)
                         {
                             try
                             {
                                 string icon = Path.Combine(made.FolderPath, "Google Profile.ico");
-                                Shell.CreateShortcut("Chrome Profile " + name, chromePath.Text, made, site, icon);
-                                AddActivity(name + "   DESKTOP SHORTCUT");
+                                Shell.CreateShortcut("Chrome Profile " + shown, chromePath.Text, made, site, icon);
+                                AddActivity(shown + "   DESKTOP SHORTCUT");
                             }
                             catch (Exception shortcutError) { AddActivity(name + "   SHORTCUT ERROR - " + shortcutError.Message); }
                         }
@@ -708,6 +716,16 @@ namespace ChromeProfileStudio
                         { Application.DoEvents(); Thread.Sleep(400); }
                         if (HasExtension(made.FolderPath, extensionId)) { installed++; AddActivity(made.Name + "   EXTENSION INSTALLED"); }
                         else AddActivity(made.Name + "   EXTENSION INSTALL ERROR - prompt not found");
+                    }
+
+                    // The Web Store page was what opened, so the website
+                    // comes now, as a tab beside it.
+                    foreach (ProfileEntry made in created)
+                    {
+                        string site = AppRecord.For(made.Key).Website;
+                        if (String.IsNullOrEmpty(site)) continue;
+                        try { ChromeData.OpenTab(chromePath.Text, made, site); Thread.Sleep(400); }
+                        catch (Exception error) { AddActivity(made.Name + "   OPEN ERROR - " + error.Message); }
                     }
                 }
             }
@@ -835,9 +853,9 @@ private static bool CleanupOwnedInstallPolicy()
         }
 
         public void createNamed(string names, string website, bool shortcuts, bool continueWhereLeftOff,
-            bool installExtension, string storeUrl)
+            bool installExtension, string storeUrl, string projectId)
         {
-            owner.CreateNamedProfiles(names, website, shortcuts, continueWhereLeftOff, installExtension, storeUrl);
+            owner.CreateNamedProfiles(names, website, shortcuts, continueWhereLeftOff, installExtension, storeUrl, projectId);
         }
 
         // ----------------------------------------------- the profile pages --

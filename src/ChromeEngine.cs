@@ -496,6 +496,15 @@ namespace ChromeProfileStudio
             return candidates.FirstOrDefault(File.Exists) ?? "";
         }
 
+        // A website as a new tab in the profile's open window.
+        public static Process OpenTab(string chromeExe, ProfileEntry profile, string website)
+        {
+            var psi = new ProcessStartInfo(chromeExe,
+                "--user-data-dir=\"" + profile.UserDataDir + "\" --profile-directory=\"" + profile.ProfileDir + "\" \"" + website + "\"");
+            psi.UseShellExecute = false;
+            return Process.Start(psi);
+        }
+
         public static Process Launch(string chromeExe, ProfileEntry profile, string website)
         {
             return Launch(chromeExe, profile, website, false);
