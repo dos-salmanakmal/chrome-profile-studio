@@ -498,6 +498,78 @@ body.dark .hero{background-image:radial-gradient(circle at 34% 52%,rgba(255,255,
 body.dark .gmenu,body.dark .modal{background:rgba(32,34,41,.98);border-color:rgba(255,255,255,.08)}
 body.dark .linkbtn{color:#E8EAF0}
 body.dark .slotrow .who{color:#C9CCD6}
+
+/* ------------------------------------------------------------- smooth -----
+   IE11 redraws every see-through layer and soft shadow under anything that
+   moves, so scrolling and hovering crawled. The frosted look is kept with
+   solid colours: the backdrop gradient sits only behind the frame, which is
+   opaque, and only cards keep one shadow. Nothing animates. */
+.app{background:#F1F2F5;box-shadow:0 18px 40px rgba(32,38,54,.10)}
+.work,.pane{background:#F1F2F5}
+.card,.stat,.hero{background:#FAFBFC;border-color:#FFFFFF;box-shadow:0 1px 2px rgba(31,38,56,.06)}
+.stat:hover{background:#FFFFFF}
+.hero{background-image:none}
+.railbtn svg{background:#F8F9FA;border-color:#FFFFFF}
+.ghost,.pill-btn,.textbtn,.btn2,.dotsbtn,.modal-secondary,.toolrow .nav,.leg,.keys span{background:#FFFFFF;border-color:#E9EBEF;box-shadow:none}
+.primary,.bigbtn,.modal-primary,.textbtn.go,.mark,.av,.ghead .swatch,.slotrow img,.railbtn.on svg{box-shadow:none}
+.search,.fld,.modal-full,.modal-path input{background:#FFFFFF}
+.listcard .toolbar,.thead,.row,.ghead,.selbar.idle{background:#FAFBFC}
+.ghead{background:#F4F5F8}
+.row:hover,.ghead:hover{background:#FFFFFF}
+.row.picked{background:#EEF0FE}
+.selbar{background:#EEF0FE}
+.leg,.bar,.barcol,.leg.lit{transition:none}
+.leg.lit{box-shadow:none;border-color:#C9CFF9}
+.bar{background:#F7F8FB;border-color:#ECEEF2;box-shadow:none}
+.barcol.lit .bar{box-shadow:none;border-color:#C9CFF9}
+.gmenu{background:#FFFFFF;box-shadow:0 8px 24px rgba(31,38,56,.16)}
+body.dark .app,body.dark .work,body.dark .pane{background:#1A1C21}
+body.dark .card,body.dark .stat,body.dark .hero{background:#22252B;border-color:#2C2F36;box-shadow:none}
+body.dark .stat:hover{background:#272A31}
+body.dark .listcard .toolbar,body.dark .thead,body.dark .row,body.dark .selbar.idle{background:#22252B}
+body.dark .ghead{background:#25282F}
+body.dark .row:hover,body.dark .ghead:hover{background:#2A2D34}
+body.dark .row.picked,body.dark .selbar{background:#2A2D45}
+body.dark .ghost,body.dark .pill-btn,body.dark .textbtn,body.dark .btn2,body.dark .dotsbtn,body.dark .modal-secondary,body.dark .toolrow .nav,body.dark .leg,body.dark .keys span{background:#2A2D34;border-color:#34373F}
+body.dark .search,body.dark .fld,body.dark .modal-full,body.dark .modal-path input{background:#1E2025;border-color:#34373F}
+body.dark .railbtn svg{background:#24272D;border-color:#2E3138}
+body.dark .bar{background:#2A2D34;border-color:#34373F}
+
+/* ------------------------------------------------------------ Chrome map -- */
+.mapcard{margin-bottom:16px;padding:20px 22px 12px}
+.maphead{display:flex;align-items:flex-start}
+.maphead .cardtitle{margin:0 0 2px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2FAE84}
+.dot.off{background:#F08A24}
+.keys .dot{margin-right:6px}
+.mapstage{position:relative;height:300px;overflow:hidden}
+.maplines{position:absolute;left:0;top:0}
+.lnode{position:absolute;width:144px;text-align:center}
+.lnode svg{display:block}
+.lcount{margin-top:-4px;font-size:12px;color:#7A7E89}
+.lcount b{font-size:15px;color:#1D1F25}
+.gnode{position:absolute;height:50px;padding:0 12px 0 10px;border:1px solid #E6E8EE;border-radius:14px;background:#FFFFFF;display:flex;align-items:center;cursor:pointer}
+.gnode.on{border-width:2px;padding:0 11px 0 9px}
+.gnode .swatch{width:24px;height:24px;flex:0 0 24px;margin-right:9px;border-radius:8px;font-size:11px}
+.gnode b{font-size:20px;font-weight:600;margin-right:9px;color:#1D1F25}
+.gtext{display:block;flex:1 1 auto;width:10px;overflow:hidden}
+.gn{display:block;font-size:12px;font-weight:600;color:#1D1F25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc{display:block;font-size:11px;color:#7A7E89;white-space:nowrap}
+.pnode{position:absolute;height:34px;padding:0 10px 0 6px;border:1px solid #E6E8EE;border-radius:17px;background:#FFFFFF;display:flex;align-items:center}
+.pnode img{width:24px;height:24px;flex:0 0 24px;border-radius:50%;margin-right:8px}
+.pnode.off img{opacity:.6}
+.pname{display:block;flex:1 1 auto;width:10px;font-size:12px;color:#1D1F25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pnode.off .pname{color:#7A7E89}
+.pnode .dot{flex:0 0 8px;margin-left:8px}
+.pbtns{display:none;position:absolute;right:4px;top:3px;padding-left:10px;background:#FFFFFF}
+.pnode:hover{border-color:#C9CFF9}
+.pnode:hover .pbtns{display:block}
+.pbtns .textbtn{height:26px;padding:0 11px;margin-left:4px;border-radius:13px}
+.mapempty{position:absolute;font-size:12px;color:#7A7E89}
+body.dark .gnode,body.dark .pnode,body.dark .pbtns{background:#2A2D34;border-color:#34373F}
+body.dark .gnode b,body.dark .gn,body.dark .pname,body.dark .lcount b{color:#F2F3F7}
+body.dark .gc,body.dark .lcount,body.dark .pnode.off .pname,body.dark .mapempty{color:#9A9EAA}
+body.dark .lnode .halo{opacity:.08}
 </style>
 </head>
 <body>
@@ -555,17 +627,10 @@ body.dark .slotrow .who{color:#C9CCD6}
       </button>
     </div>
 
-    <div class="content herorow">
-      <div class="card hero">
-        <h2 class="cardtitle">Chrome and its projects</h2>
-        <div class="herosub">Hover a project to light it up; click to go to it.</div>
-        <div class="herobody"><div class="herologo" id="heroLogo"></div><div class="legend" id="heroLegend"></div></div>
-      </div>
-      <div class="card chart">
-        <div class="charthead"><div><h2 class="cardtitle">Open and closed by project</h2><div class="herosub">Profiles in Chrome, and closed ones waiting in their project</div></div>
-          <div class="keys"><span><i style="background:#9AA8FA"></i>Open</span><span><i style="background:#F5A65A"></i>Closed</span></div></div>
-        <div class="chartbody" id="chartBody"></div>
-      </div>
+    <div class="card mapcard">
+      <div class="maphead"><div><h2 class="cardtitle">Chrome map</h2><div class="herosub">Point at a project to see its profiles; point at a profile for its buttons.</div></div>
+        <div class="keys"><span><i class="dot on"></i>Open</span><span><i class="dot off"></i>Closed</span></div></div>
+      <div class="mapstage" id="mapStage"></div>
     </div>
     <div class="content">
       <div class="card listcard">
@@ -1049,94 +1114,93 @@ function openSection(i){
 }
 // The Home card that replaced Recent activity: how many profiles there are
 // right now, how many are in Chrome and how many are parked, per project.
-// Home's top row. Group 0 is the profiles in no project, 1.. the projects.
-var SINGLE_COLOUR='#A3ABBD';
+// Home's map. Group 0 is the profiles in no project, 1.. the projects; each
+// carries its people as {name, thumb, open, i (profile index) | s,j (parked)}.
+var SINGLE_COLOUR='#A3ABBD', mapSel=-1, mapDrawn=-2;
 function groups(){
-  var g=[], i, singles=0;
-  for(i=0;i<DATA.profiles.length;i++){if(!DATA.profiles[i].sect){singles++}}
-  g.push({name:'Single profiles',short:'Single',open:singles,closed:0,colour:SINGLE_COLOUR});
+  var g=[], i, j, people=[];
+  for(i=0;i<DATA.profiles.length;i++){var p=DATA.profiles[i];if(!p.sect){people.push({name:p.name,thumb:p.thumb,open:true,i:i})}}
+  g.push({name:'Single profiles',letter:'·',open:people.length,closed:0,colour:SINGLE_COLOUR,people:people});
   for(i=0;i<DATA.sections.length;i++){
-    var s=DATA.sections[i];
-    g.push({name:s.name,short:s.tag||s.name,open:(s.members||[]).length,closed:(s.parkedList||[]).length,colour:GCOL[i%GCOL.length]});
+    var s=DATA.sections[i], m=s.members||[], q=s.parkedList||[];
+    people=[];
+    for(j=0;j<m.length;j++){var k=profileIndex(m[j].key);if(k>=0){people.push({name:DATA.profiles[k].name,thumb:DATA.profiles[k].thumb,open:true,i:k,s:i})}}
+    for(j=0;j<q.length;j++){people.push({name:q[j].name,thumb:q[j].thumb,open:false,s:i,j:j})}
+    g.push({name:s.name,letter:(s.tag||s.name||'?').substring(0,1).toUpperCase(),open:m.length,closed:q.length,colour:GCOL[i%GCOL.length],people:people});
   }
   return g;
 }
 function pt(r,deg){var a=(deg-90)*Math.PI/180;return (r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2)}
-function arc(r,a0,a1){return 'M'+pt(r,a0)+' A'+r+' '+r+' 0 '+((a1-a0)>180?1:0)+' 1 '+pt(r,a1)}
 // The Chrome logo, drawn: three colour bands whose edges run along the
-// tangents of the white ring, and the blue centre that carries the count.
+// tangents of the white ring, and the blue centre.
 function chromeLogo(R){
   var ri=R*0.43, sweep=Math.atan(Math.sqrt(R*R-ri*ri)/ri)*180/Math.PI, h='', k;
   var bands=[['#EA4335',150],['#FBBC04',270],['#34A853',30]];
   for(k=0;k<3;k++){
     var a=bands[k][1], b=a+120;
-    // Angles here count clockwise from 3 o'clock; pt() counts from 12.
     h+='<path fill="'+bands[k][0]+'" d="M'+pt(R,a+sweep+90)+' A'+R+' '+R+' 0 0 1 '+pt(R,b+sweep+90)+' L'+pt(ri,b+90)+' L'+pt(ri,a+90)+' Z"/>';
   }
-  h+='<circle r="'+ri.toFixed(2)+'" fill="#FFFFFF"/><circle r="'+(R*0.345).toFixed(2)+'" fill="#4285F4"/>';
-  return h;
+  return h+'<circle r="'+ri.toFixed(2)+'" fill="#FFFFFF"/><circle r="'+(R*0.345).toFixed(2)+'" fill="#4285F4"/>';
 }
-function paintHero(){
-  var box=byId('heroLogo'), leg=byId('heroLegend'); if(!box||!leg){return}
-  var g=groups(), total=0, i, h='', a=0, lh='';
+function curve(x1,y1,x2,y2,colour,w,op){
+  var mx=(x1+x2)/2;
+  return '<path d="M'+x1+' '+y1+' C'+mx+' '+y1+' '+mx+' '+y2+' '+x2+' '+y2+'" fill="none" stroke="'+colour+'" stroke-width="'+w+'" opacity="'+op+'"/>';
+}
+// The map is drawn once per refresh and once per project you point at;
+// pointing at a profile only swaps a CSS class, so nothing redraws.
+var MAP={};
+function paintMap(force){
+  var st=byId('mapStage'); if(!st){return}
+  var g=groups(), i, k, total=0;
   for(i=0;i<g.length;i++){total+=g[i].open+g[i].closed}
-  h='<svg viewBox="-135 -135 270 270" xmlns="http://www.w3.org/2000/svg">'+
-    '<circle r="124" fill="none" stroke="rgba(30,35,50,.07)" stroke-width="12"/>';
-  var gap=g.length>1?3:0;
+  // Until you point at one, the first project with profiles is shown.
+  if(!mapPicked||mapSel>=g.length){mapSel=0;for(i=1;i<g.length;i++){if(g[i].people.length){mapSel=i;break}}}
+  if(!force&&mapDrawn===mapSel){return}
+  mapDrawn=mapSel;
+  var sel=g[mapSel], ppl=sel.people, n=ppl.length;
+  var cols=n>10?2:1, per=Math.max(1,Math.ceil(n/cols));
+  var H=Math.max(300,Math.max(g.length*62,per*40)+30), W=st.offsetWidth||1000; mapW=W;
+  var LX=104, GX=230, GW=200, PW=236, gapX=Math.max(70,Math.min(170,W-GX-GW-cols*(PW+14)-6));
+  var PX=GX+GW+gapX, gy=[], h='', svg='';
+  st.style.height=H+'px';
+  // Chrome and the branch to every group.
+  var gap=Math.min(70,(H-40)/Math.max(1,g.length));
+  for(i=0;i<g.length;i++){gy.push(Math.round(H/2+(i-(g.length-1)/2)*gap))}
   for(i=0;i<g.length;i++){
-    var n=g[i].open+g[i].closed; if(!n||!total){continue}
-    var span=360*n/total;
-    if(span>=359.9){h+='<circle id="arc-'+i+'" r="124" fill="none" stroke="'+g[i].colour+'" stroke-width="12" onmouseover="lightGroup('+i+')" onmouseout="lightGroup(-1)" onclick="goGroup('+i+')" style="cursor:pointer"/>'}
-    else{h+='<path id="arc-'+i+'" d="'+arc(124,a+gap/2,a+span-gap/2)+'" fill="none" stroke="'+g[i].colour+'" stroke-width="12" stroke-linecap="round" onmouseover="lightGroup('+i+')" onmouseout="lightGroup(-1)" onclick="goGroup('+i+')" style="cursor:pointer"/>'}
-    a+=span;
+    svg+=curve(LX+70,H/2,GX,gy[i],i===mapSel?g[i].colour:'#C9CDD6',i===mapSel?2:1.4,i===mapSel?.95:.8);
   }
-  h+='<circle r="104" fill="#FFFFFF" opacity=".55"/>'+chromeLogo(96)+
-     '<text id="heroNum" x="0" y="5" text-anchor="middle" font-size="25" font-weight="600" fill="#FFFFFF" font-family="Segoe UI">'+total+'</text>'+
-     '<text id="heroCap" x="0" y="17" text-anchor="middle" font-size="7.5" fill="#E8EEFF" font-family="Segoe UI">profiles</text>'+
-     '<text id="heroCap2" x="0" y="26" text-anchor="middle" font-size="7.5" fill="#E8EEFF" font-family="Segoe UI"></text></svg>';
-  box.innerHTML=h;
+  // The chosen group fans out to its profiles.
+  for(k=0;k<n;k++){
+    var c=Math.floor(k/per), r=k-c*per, m=Math.min(per,n-c*per);
+    var y=Math.round(H/2+(r-(m-1)/2)*40), x=PX+c*(PW+14);
+    svg+=curve(GX+GW,gy[mapSel],x,y,sel.colour,1.3,ppl[k].open?.7:.4);
+    var o=ppl[k], btn;
+    if(o.j!==undefined){btn='<button class="textbtn go" onclick="openParked('+o.s+','+o.j+')">Open</button>'}
+    else if(o.s!==undefined){btn='<button class="textbtn go" onclick="act('+o.i+',\'openProfile\')">Open</button><button class="textbtn" onclick="closeMemberKey('+o.s+',\''+jsq(DATA.profiles[o.i].key)+'\')">Close</button>'}
+    else{btn='<button class="textbtn go" onclick="act('+o.i+',\'openProfile\')">Open</button>'}
+    h+='<div class="pnode'+(o.open?'':' off')+'" style="left:'+x+'px;top:'+(y-17)+'px;width:'+PW+'px">'+
+       '<img src="'+o.thumb+'"/><span class="pname">'+esc(o.name)+'</span><i class="dot '+(o.open?'on':'off')+'"></i>'+
+       '<span class="pbtns">'+btn+'</span></div>';
+  }
+  if(!n){h+='<div class="mapempty" style="left:'+PX+'px;top:'+(gy[mapSel]-10)+'px">Nothing here yet.</div>'}
   for(i=0;i<g.length;i++){
-    lh+='<div class="leg" id="leg-'+i+'" onmouseover="lightGroup('+i+')" onmouseout="lightGroup(-1)" onclick="goGroup('+i+')">'+
-        '<i style="background:'+g[i].colour+'"></i><b>'+esc(g[i].name)+'</b><em>'+countText(g[i].open,g[i].closed)+'</em></div>';
+    h+='<div class="gnode'+(i===mapSel?' on':'')+'" style="left:'+GX+'px;top:'+(gy[i]-25)+'px;width:'+GW+'px'+(i===mapSel?';border-color:'+g[i].colour:'')+'"'+
+       ' onmouseover="mapPick('+i+')" onclick="goGroup('+i+')" title="Click to go to it in the list">'+
+       '<span class="swatch" style="background:'+g[i].colour+'">'+esc(g[i].letter)+'</span>'+
+       '<b>'+(g[i].open+g[i].closed)+'</b><span class="gtext"><span class="gn">'+esc(g[i].name)+'</span><span class="gc">'+countText(g[i].open,g[i].closed)+'</span></span></div>';
   }
-  leg.innerHTML=lh;
+  h+='<div class="lnode" style="left:'+(LX-72)+'px;top:'+(H/2-72)+'px"><svg viewBox="-80 -80 160 160" width="144" height="144" xmlns="http://www.w3.org/2000/svg">'+
+     '<circle class="halo" r="78" fill="#FFFFFF" opacity=".7"/><circle class="halo" r="72" fill="none" stroke="#E3E6EC" stroke-width="1"/>'+chromeLogo(58)+'</svg>'+
+     '<div class="lcount"><b>'+total+'</b> profiles</div></div>';
+  st.innerHTML='<svg class="maplines" width="'+W+'" height="'+H+'" xmlns="http://www.w3.org/2000/svg">'+svg+'</svg>'+h;
 }
-function paintChart(){
-  var box=byId('chartBody'); if(!box){return}
-  var g=groups(), i, max=0, open=0, closed=0, h='';
-  for(i=0;i<g.length;i++){max=Math.max(max,g[i].open+g[i].closed);open+=g[i].open;closed+=g[i].closed}
-  h='<div class="bigfig"><b>'+open+'<small> open</small></b><span>profiles in Chrome now</span><div class="split">'+closed+' closed &middot; '+(open+closed)+' in all</div></div>';
-  if(!max){box.innerHTML=h+'<div class="bars"><div class="chartempty">No profiles yet.</div></div>';return}
-  h+='<div class="bars">';
-  for(i=0;i<g.length;i++){
-    var n=g[i].open+g[i].closed, hh=Math.max(8,Math.round(190*n/max));
-    var cl=n?Math.round(hh*g[i].closed/n):0;
-    h+='<div class="barcol" id="bar-'+i+'" onmouseover="lightGroup('+i+')" onmouseout="lightGroup(-1)" onclick="goGroup('+i+')" title="'+esc(g[i].name)+': '+g[i].open+' open, '+g[i].closed+' closed">'+
-       '<div class="barval">'+n+'</div>'+
-       '<div class="bar" style="height:'+hh+'px"><div class="op" style="height:'+(hh-cl)+'px"></div>'+(cl?'<div class="cl" style="height:'+cl+'px"></div>':'')+
-       '<div class="cap" style="background:'+g[i].colour+'"></div></div>'+
-       '<div class="barlab">'+esc(g[i].short)+'</div></div>';
-  }
-  box.innerHTML=h+'</div>';
-}
-// One project lit in the logo ring, the legend and the bars at once.
-function lightGroup(k){
-  var g=groups(), i, total=0;
-  for(i=0;i<g.length;i++){
-    total+=g[i].open+g[i].closed;
-    var a=byId('arc-'+i), l=byId('leg-'+i), b=byId('bar-'+i);
-    if(a){a.setAttribute('stroke-width',k===i?'18':'12');a.setAttribute('opacity',(k<0||k===i)?'1':'.28')}
-    if(l){l.className='leg'+(k===i?' lit':(k<0?'':' dim'))}
-    if(b){b.className='barcol'+(k===i?' lit':(k<0?'':' dim'))}
-  }
-  var num=byId('heroNum'), cap=byId('heroCap'), cap2=byId('heroCap2');
-  if(num&&cap&&cap2){
-    if(k<0||!g[k]){num.textContent=total;cap.textContent='profiles';cap2.textContent=''}
-    else{num.textContent=g[k].open+g[k].closed;cap.textContent=g[k].open+' open';cap2.textContent=g[k].closed+' closed'}
-  }
-}
+var mapPicked=false;
+function mapPick(k){mapPicked=true;if(k!==mapSel){mapSel=k;paintMap()}}
 function goGroup(k){if(k===0){openSingles()}else{openSectionAt(k-1)}}
-function paintNow(){paintHero();paintChart()}
+function paintNow(){paintMap(true)}
+// The map is laid out to the card's width, so it is redrawn when that changes.
+var mapW=0, mapTimer=null;
+window.onresize=function(){if(mapTimer){window.clearTimeout(mapTimer)}mapTimer=window.setTimeout(function(){var st=byId('mapStage');if(st&&st.offsetWidth&&st.offsetWidth!==mapW){mapW=st.offsetWidth;paintMap(true)}},150)};
 function renderSlots(){
   var h='', i;
   for(i=0;i<DATA.slots.length;i++){
