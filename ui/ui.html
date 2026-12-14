@@ -628,6 +628,21 @@ body.dark .pnode:hover{background:#30333B}
 .toolbar .toolright{flex:0 1 auto;min-width:0;padding-left:8px}
 .toolbar .search{width:150px}
 .selbtns .textbtn{padding:0 10px}
+
+/* ---------------------------------------------------- map canvas -------- */
+.mapstage{background:#F6F7FA;border-radius:16px;border:1px solid #EEF0F4;cursor:default}
+.mapstage.grab{cursor:move}
+.mapstage.dragging{cursor:move}
+.mapworld{position:absolute;left:0;top:0;-ms-transform-origin:0 0;transform-origin:0 0}
+.mapctl{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;padding:3px;border:1px solid #E6E8EE;border-radius:12px;background:#FFFFFF}
+.mapctl button{width:28px;height:28px;border:0;border-radius:9px;background:transparent;color:#2C2F37;font-size:16px;line-height:26px;padding:0}
+.mapctl button:hover{background:#F1F2F5}
+.mapctl span{min-width:42px;text-align:center;font-size:11px;color:#7A7E89}
+.maphint{position:absolute;left:12px;bottom:10px;font-size:11px;color:#9A9EAA}
+body.dark .mapstage{background:#1E2025;border-color:#2C2F36}
+body.dark .mapctl{background:#2A2D34;border-color:#34373F}
+body.dark .mapctl button{color:#E8EAF0}
+body.dark .mapctl button:hover{background:#34373F}
 </style>
 </head>
 <body>
@@ -686,9 +701,9 @@ body.dark .pnode:hover{background:#30333B}
     </div>
 
     <div class="card mapcard">
-      <div class="maphead"><div><h2 class="cardtitle">Chrome map</h2><div class="herosub">Point at a project to see its profiles; point at a profile for its buttons.</div></div>
+      <div class="maphead"><div><h2 class="cardtitle">Chrome map</h2><div class="herosub">Point at a project to see its profiles; click a profile to open it or bring it to the front.</div></div>
         <div class="keys"><span><i class="dot on"></i>Open</span><span><i class="dot idle"></i>No window</span><span><i class="dot off"></i>Closed</span></div></div>
-      <div class="mapstage" id="mapStage"></div>
+      <div class="mapstage" id="mapStage" onmousedown="mapDown()" onmousewheel="mapWheel()" onmouseenter="mapOver=true" onmouseleave="mapOver=false;if(mapSpace){mapSpace=false;this.className='mapstage'}"></div>
     </div>
     <div class="content">
       <div class="card listcard">
@@ -1254,24 +1269,21 @@ function paintMap(force){
   if(!force&&mapDrawn===mapSel){return}
   mapDrawn=mapSel;
   var sel=g[mapSel], ppl=sel.people, n=ppl.length;
-  // The card keeps one size; small pills stack in columns of up to nine.
-  var H=300, W=st.offsetWidth||1000, per=8, cols=Math.max(1,Math.ceil(n/per)); mapW=W;
-  var LX=104, GX=230, GW=280, PW=196, gapX=60, PX=GX+GW+gapX;
-  var fit=Math.max(1,Math.floor((W-PX+14)/(PW+14)));
-  if(cols>fit){cols=fit;per=Math.ceil(n/cols)}
-  if(per>9){per=9;n=Math.min(n,per*cols)}
-  var gy=[], h='', svg='';
-  st.style.height=H+'px';
+  // The card keeps one size; the map itself is a canvas of any height,
+  // one profile under another, that you zoom and move around in it.
+  var W=st.offsetWidth||1000; mapW=W;
+  var LX=104, GX=230, GW=280, PW=236, gapX=70, PX=GX+GW+gapX, STEP=32, GSTEP=62;
+  var H=Math.max(300, n*STEP+40, g.length*GSTEP+30), WW=PX+PW+24;
+  var gy=[], h='', svg='', gh=50;
+  st.style.height='300px';
   // Chrome and the branch to every group.
-  var gap=Math.min(70,(H-20)/Math.max(1,g.length)), gh=Math.min(50,gap-8);
-  for(i=0;i<g.length;i++){gy.push(Math.round(H/2+(i-(g.length-1)/2)*gap))}
+  for(i=0;i<g.length;i++){gy.push(Math.round(H/2+(i-(g.length-1)/2)*GSTEP))}
   for(i=0;i<g.length;i++){
     svg+=curve(LX+70,H/2,GX,gy[i],i===mapSel?g[i].colour:'#C9CDD6',i===mapSel?2:1.4,i===mapSel?.95:.8);
   }
-  // The chosen group fans out to its profiles.
+  // The chosen group fans out to its profiles, in one column.
   for(k=0;k<n;k++){
-    var c=Math.floor(k/per), r=k-c*per, m=Math.min(per,n-c*per);
-    var y=Math.round(H/2+(r-(m-1)/2)*32), x=PX+c*(PW+14);
+    var y=Math.round(H/2+(k-(n-1)/2)*STEP), x=PX;
     svg+=curve(GX+GW,gy[mapSel],x,y,sel.colour,1.3,ppl[k].open?.7:.4);
     var o=ppl[k], btn;
     // A click opens it, or brings its windows to the front; a parked one
@@ -1279,15 +1291,14 @@ function paintMap(force){
     if(o.j!==undefined){btn='openParked('+o.s+','+o.j+')'}
     else if(o.k!==undefined){btn='unparkSingle('+o.k+')'}
     else{btn='act('+o.i+',\'focusProfile\')'}
-    h+='<div class="pnode'+(o.open?'':' off')+'" style="left:'+x+'px;top:'+(y-13)+'px;width:'+PW+'px" onclick="'+btn+'" title="'+(o.open?(o.run?'Click to bring its window to the front':'Click to open it'):'Click to unpark it')+'">'+
-       '<img src="'+o.thumb+'"/><span class="pname">'+esc(o.name)+'</span><i class="dot '+(o.run?'on':(o.open?'idle':'off'))+'" title="'+(o.run?'Open in Chrome':(o.open?'In Chrome, no window':'Closed'))+'"></i>'+
+    h+='<div class="pnode'+(o.open?'':' off')+'" style="left:'+x+'px;top:'+(y-13)+'px;width:'+PW+'px" onclick="if(!mapMoved){'+btn+'}" title="'+esc(o.name)+' - '+(o.open?(o.run?'click to bring its window to the front':'click to open it'):'click to unpark it')+'">'+
+       '<img src="'+o.thumb+'"/><span class="pname">'+esc(o.name)+'</span><i class="dot '+(o.run?'on':(o.open?'idle':'off'))+'"></i>'+
        '</div>';
   }
-  if(ppl.length>n){h+='<div class="mapempty" style="left:'+PX+'px;top:'+(H-14)+'px">+'+(ppl.length-n)+' more in the list below</div>'}
   if(!n){h+='<div class="mapempty" style="left:'+PX+'px;top:'+(gy[mapSel]-10)+'px">Nothing here yet.</div>'}
   for(i=0;i<g.length;i++){
     h+='<div class="gnode'+(i===mapSel?' on':'')+'" style="left:'+GX+'px;top:'+Math.round(gy[i]-gh/2)+'px;height:'+gh+'px;width:'+GW+'px'+(i===mapSel?';border-color:'+g[i].colour:'')+'"'+
-       ' onmouseover="mapPick('+i+')" onclick="goGroup('+i+')" title="Click to go to it in the list">'+
+       ' onmouseover="if(!mapDrag){mapPick('+i+')}" onclick="if(!mapMoved){goGroup('+i+')}" title="Click to go to it in the list">'+
        '<span class="swatch" style="background:'+g[i].colour+'">'+esc(g[i].letter)+'</span>'+
        '<b>'+(g[i].open+g[i].closed)+'</b><span class="gtext"><span class="gn">'+esc(g[i].name)+'</span></span>'+
        (i>0?'<span class="gbtns">'+projectBtns(i-1,' mini',false).replace(/ project</g,'<')+'</span>':'')+'</div>';
@@ -1295,7 +1306,13 @@ function paintMap(force){
   h+='<div class="lnode" style="left:'+(LX-72)+'px;top:'+(H/2-72)+'px"><svg viewBox="-80 -80 160 160" width="144" height="144" xmlns="http://www.w3.org/2000/svg">'+
      '<circle class="halo" r="78" fill="#FFFFFF" opacity=".7"/><circle class="halo" r="72" fill="none" stroke="#E3E6EC" stroke-width="1"/>'+chromeLogo(58)+'</svg>'+
      '<div class="lcount"><b>'+total+'</b> profiles</div></div>';
-  st.innerHTML='<svg class="maplines" width="'+W+'" height="'+H+'" xmlns="http://www.w3.org/2000/svg">'+svg+'</svg>'+h;
+  mapSize={w:WW,h:H,sw:W,sh:300};
+  st.innerHTML='<div class="mapworld" id="mapWorld" style="width:'+WW+'px;height:'+H+'px">'+
+    '<svg class="maplines" width="'+WW+'" height="'+H+'" xmlns="http://www.w3.org/2000/svg">'+svg+'</svg>'+h+'</div>'+
+    '<div class="mapctl" onmousedown="stop()"><button title="Zoom out" onclick="mapZoom(1/1.25)">&minus;</button><span id="mapPct"></span>'+
+    '<button title="Zoom in" onclick="mapZoom(1.25)">+</button><button title="Fit the map in the card" onclick="mapFit(true)">&#x2922;</button></div>'+
+    '<div class="maphint">Hold Space and drag to move &middot; Ctrl + wheel to zoom</div>';
+  if(mapUser){mapApply()}else{mapFit(false)}
 }
 var mapPicked=false;
 function mapPick(k){mapPicked=true;if(k!==mapSel){mapSel=k;paintMap()}}
@@ -1462,6 +1479,71 @@ pull();
 <div class="gmenu" id="gmenu" onclick="stop()"></div>
 <script>
 document.onclick=function(){closeGroupMenu()};
-document.onkeydown=function(){var e=window.event;if(e&&e.keyCode===27){closeGroupMenu()}};
+document.onkeydown=function(){var e=window.event;if(e&&e.keyCode===27){closeGroupMenu()}mapKey(true)};
+// ----------------------------------------------------- the map's canvas --
+// Zoom with the buttons or Ctrl + wheel; move by dragging an empty spot, or
+// anywhere while Space is held. Until you zoom or move, it fits the card.
+var mapSize={w:0,h:0,sw:0,sh:300}, mapView={x:0,y:0,s:1}, mapUser=false;
+var mapDrag=null, mapMoved=false, mapSpace=false, mapOver=false;
+function mapApply(){
+  var w=byId('mapWorld'); if(!w){return}
+  var v=mapView, tr='translate('+Math.round(v.x)+'px,'+Math.round(v.y)+'px) scale('+v.s+')';
+  w.style.transform=tr; w.style.msTransform=tr;
+  var pc=byId('mapPct'); if(pc){pc.innerHTML=Math.round(v.s*100)+'%'}
+}
+function mapFit(byHand){
+  var m=mapSize, s=Math.min(1, m.sh/m.h, m.sw/m.w);
+  s=Math.max(.35,s);
+  mapView={s:s, x:Math.max(0,(m.sw-m.w*s)/2), y:(m.sh-m.h*s)/2};
+  if(byHand){mapUser=false}
+  mapApply();
+}
+function mapZoom(f,cx,cy){
+  var v=mapView, s=Math.max(.3,Math.min(2.5,v.s*f));
+  if(cx===undefined){cx=mapSize.sw/2;cy=mapSize.sh/2}
+  v.x=cx-(cx-v.x)*s/v.s; v.y=cy-(cy-v.y)*s/v.s; v.s=s;
+  mapUser=true; mapApply();
+}
+function mapDown(){
+  var e=window.event, el=e.srcElement||e.target, onNode=false;
+  while(el&&el.id!=='mapStage'){if(/\b(pnode|gnode|lnode|mapctl)\b/.test(el.className||'')){onNode=true}el=el.parentNode}
+  mapMoved=false;
+  if(onNode&&!mapSpace){return}
+  mapDrag={x:e.clientX,y:e.clientY,vx:mapView.x,vy:mapView.y};
+  byId('mapStage').className='mapstage dragging';
+  if(e.preventDefault){e.preventDefault()}e.returnValue=false;
+}
+function mapMove(){
+  if(!mapDrag){return}
+  var e=window.event, dx=e.clientX-mapDrag.x, dy=e.clientY-mapDrag.y;
+  if(Math.abs(dx)+Math.abs(dy)>3){mapMoved=true}
+  mapView.x=mapDrag.vx+dx; mapView.y=mapDrag.vy+dy; mapUser=true; mapApply();
+}
+function mapUp(){
+  if(!mapDrag){return}
+  mapDrag=null;
+  byId('mapStage').className='mapstage'+(mapSpace?' grab':'');
+  // A drag that moved the map is not also a click on what it ended on.
+  window.setTimeout(function(){mapMoved=false},0);
+}
+function mapWheel(){
+  var e=window.event; if(!e.ctrlKey){return}
+  var st=byId('mapStage'), r=st.getBoundingClientRect();
+  mapZoom(e.wheelDelta>0?1.15:1/1.15, e.clientX-r.left, e.clientY-r.top);
+  if(e.preventDefault){e.preventDefault()}e.returnValue=false;
+}
+function mapKey(down){
+  var e=window.event; if(!e||e.keyCode!==32||!mapOver){return false}
+  var a=document.activeElement, tag=a&&a.tagName?a.tagName.toLowerCase():'';
+  if(tag==='input'||tag==='textarea'||tag==='button'){return false}
+  mapSpace=down;
+  byId('mapStage').className='mapstage'+(down?' grab':'')+(mapDrag?' dragging':'');
+  if(e.preventDefault){e.preventDefault()}e.returnValue=false;
+  return true;
+}
+document.onmousemove=mapMove;
+document.onmouseup=mapUp;
+document.onkeyup=function(){mapKey(false)};
+
 </script>
 </body></html>
