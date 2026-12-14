@@ -134,6 +134,21 @@ namespace ChromeProfileStudio
                 }
                 payload["sections"] = sections;
 
+                // Single profiles parked out of Chrome: listed with the
+                // singles, never on the Deleted page.
+                var parkedSingles = new List<object>();
+                foreach (ArchivedProfile entry in Archive.InProject(""))
+                {
+                    var m = new Dictionary<string, object>();
+                    m["id"] = entry.Id;
+                    m["name"] = entry.Name;
+                    m["complete"] = entry.Complete;
+                    m["size"] = Archive.Humanise(entry.Bytes);
+                    m["thumb"] = DataUri(ArchivedThumbnail(entry));
+                    parkedSingles.Add(m);
+                }
+                payload["parkedSingles"] = parkedSingles;
+
                 var gone = new List<object>();
                 foreach (ArchivedProfile entry in Archive.Deleted())
                 {
@@ -667,6 +682,72 @@ namespace ChromeProfileStudio
             }
             if (said != null) return said;
             return shown == 0 ? "\"" + project.Name + "\" has no profiles yet." : "\"" + project.Name + "\" is open.";
+        }
+
+        // Park: the profile leaves Chrome with everything it holds and waits,
+        // in its project or with the single profiles, until Unpark.
+        internal string ParkProfile(string key)
+        {
+            rows = ChromeData.ListAll();
+            ProfileEntry profile = rows.Find(delegate (ProfileEntry p) { return p.Key == key; });
+            if (profile == null) return "That profile is gone.";
+            Project project = Projects.ById(AppRecord.For(profile.Key).Project);
+            if (project != null) return CloseMember(project.Id, key);
+            if (!ChromeLive.FreeProfiles(owner, new List<ProfileEntry> { profile }, "parking \"" + profile.Name + "\"", true)) return "";
+            try
+            {
+                List<string> shortcuts = Shell.ShortcutsFor(profile);
+                foreach (string path in shortcuts) Shell.RemoveShortcut(path);
+                Taskbar.Remove(profile);
+                Archive.Park(profile, ArchivedProfile.ReasonParked, "", shortcuts.Count > 0);
+                return "\"" + profile.Name + "\" is parked, with tabs, cookies and logins kept. Unpark brings it back.";
+            }
+            catch (Exception error) { return Fail("park " + profile.Name, error); }
+        }
+
+        internal string UnparkSingle(string id)
+        {
+            List<ArchivedProfile> chosen = FindArchived(id);
+            if (chosen.Count == 0) return "That parked profile is gone.";
+            rows = ChromeData.ListAll();
+            string root = rows.Count > 0 ? rows[0].UserDataDir : ChromeData.UserDataRoot;
+            ReopenPlan plan = Projects.Plan(null, chosen, rows, root);
+            if (plan.Short)
+            {
+                DialogResult answer = MessageBox.Show(owner,
+                    "No picture slot is free, so \"" + chosen[0].Name + "\" would come back without its picture " +
+                    "(it is remembered and can be put on later). Unpark anyway?",
+                    "Not enough picture slots", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (answer != DialogResult.Yes) return "";
+            }
+            try { return String.Join("  ", Projects.Reopen(null, chosen, ChromeExe).ToArray()); }
+            catch (Exception error) { return Fail("unpark it", error); }
+        }
+
+        // A project's windows only: Close shuts them, Open starts the ones
+        // that have none. Parking is separate.
+        internal string CloseProjectWindows(string projectId)
+        {
+            Project project = Projects.ById(projectId);
+            if (project == null) return "That project is gone.";
+            int closed = 0;
+            foreach (ProfileEntry profile in Projects.Members(project, ChromeData.ListAll()))
+                foreach (IntPtr window in Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile))) { Taskbar.CloseWindow(window); closed++; }
+            return closed == 0 ? "\"" + project.Name + "\" has no window open." : "\"" + project.Name + "\" is closed.";
+        }
+
+        internal string OpenProjectWindows(string projectId)
+        {
+            Project project = Projects.ById(projectId);
+            if (project == null) return "That project is gone.";
+            int started = 0;
+            foreach (ProfileEntry profile in Projects.Members(project, ChromeData.ListAll()))
+            {
+                List<IntPtr> windows = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile));
+                if (windows.Count == 0) { try { ChromeLive.Launch(ChromeExe, profile); started++; } catch { } }
+                foreach (IntPtr window in windows) Taskbar.BringToFront(window);
+            }
+            return "\"" + project.Name + "\" is open.";
         }
 
         // Closes a profile's Chrome windows and nothing else: it stays in

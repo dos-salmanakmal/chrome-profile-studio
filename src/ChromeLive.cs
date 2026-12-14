@@ -592,8 +592,9 @@ namespace ChromeProfileStudio
                 return back == null ? null : Redirect(dir, back.ProfileDir);
             }
             if (entry == null || entry.Restored || !Directory.Exists(entry.FolderPath)) return null;
+            // A parked single profile has no project; it comes back plain.
             Project project = Projects.ById(entry.Project);
-            if (project == null) return null;
+            if (project == null && !String.IsNullOrEmpty(entry.Project)) return null;
 
             var blank = new ProfileEntry();
             blank.UserDataDir = ChromeData.UserDataRoot;
@@ -615,8 +616,8 @@ namespace ChromeProfileStudio
             SaveQueue();
             List<string> said = Projects.Reopen(project, new List<ArchivedProfile> { entry }, chromeExe, dir);
             Taskbar.Forget();
-            return "\"" + entry.Name + "\" was opened from Chrome's menu, so it was brought back from \"" +
-                   project.Name + "\" with its tabs and logins." + (said.Count > 1 ? "  " + said[0] : "");
+            return "\"" + entry.Name + "\" was opened from Chrome's menu, so it was brought back" +
+                   (project == null ? "" : " from \"" + project.Name + "\"") + " with its tabs and logins." + (said.Count > 1 ? "  " + said[0] : "");
         }
     }
 }

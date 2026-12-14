@@ -869,6 +869,10 @@ private static bool CleanupOwnedInstallPolicy()
         public string closeSection(string id) { return Guarded(delegate { return owner.Panel.CloseSection(id); }); }
         public string openProject(string id) { return Guarded(delegate { return owner.Panel.OpenProjectQuietly(id); }); }
         public string closeWindows(string key) { return Guarded(delegate { return owner.Panel.CloseWindows(key); }); }
+        public string parkProfile(string key) { return Guarded(delegate { return owner.Panel.ParkProfile(key); }); }
+        public string unparkSingle(string id) { return Guarded(delegate { return owner.Panel.UnparkSingle(id); }); }
+        public string closeProject(string id) { return Guarded(delegate { return owner.Panel.CloseProjectWindows(id); }); }
+        public string openProjectWindows(string id) { return Guarded(delegate { return owner.Panel.OpenProjectWindows(id); }); }
         public string renameSection(string id) { return Guarded(delegate { return owner.Panel.RenameSection(id); }); }
         public string ungroupSection(string id) { return Guarded(delegate { return owner.Panel.UngroupSection(id); }); }
         public string deleteSection(string id) { return Guarded(delegate { return owner.Panel.DeleteSection(id); }); }
