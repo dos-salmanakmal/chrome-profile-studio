@@ -643,6 +643,26 @@ body.dark .mapstage{background:#1E2025;border-color:#2C2F36}
 body.dark .mapctl{background:#2A2D34;border-color:#34373F}
 body.dark .mapctl button{color:#E8EAF0}
 body.dark .mapctl button:hover{background:#34373F}
+
+/* --------------------------------- one toggle, dots, ticks, round icons -- */
+.ghead .gmain{margin-left:auto;margin-right:8px}
+.ghead .gacts{margin-left:auto}
+.ghead:hover .gacts{margin-left:0}
+.rdot{flex:0 0 8px;margin:0 9px 0 -4px}
+.listkeys{display:inline-block;margin-right:10px;font-size:11px;color:#7A7E89;white-space:nowrap}
+.listkeys span{margin-left:10px}
+.listkeys .dot{margin-right:5px;vertical-align:0}
+input[type=checkbox]{width:16px;height:16px;margin:0;cursor:pointer}
+input[type=checkbox]::-ms-check{border:1.5px solid #C3C8D2;border-radius:5px;background:#FFFFFF;color:#FFFFFF}
+input[type=checkbox]:checked::-ms-check{border-color:#1F2128;background:#1F2128;color:#FFFFFF}
+input[type=checkbox]:hover::-ms-check{border-color:#8F95A3}
+body.dark input[type=checkbox]::-ms-check{border-color:#4A4E58;background:#1E2025}
+body.dark input[type=checkbox]:checked::-ms-check{border-color:#ECEDF1;background:#ECEDF1;color:#16181D}
+.hacts .iconbtn{width:30px;height:30px;margin-left:4px;border:1px solid #E6E8EE;border-radius:50%;background:#FFFFFF;color:#3A3D46}
+.hacts .iconbtn:hover{background:#F1F2F5;color:#1D1F25}
+.hacts .iconbtn.danger:hover{background:#FDEBEF;border-color:#F6C9D4;color:#E11D48}
+.hacts .iconbtn svg{width:15px;height:15px}
+body.dark .hacts .iconbtn{background:#2A2D34;border-color:#34373F;color:#E8EAF0}
 </style>
 </head>
 <body>
@@ -702,7 +722,7 @@ body.dark .mapctl button:hover{background:#34373F}
 
     <div class="card mapcard">
       <div class="maphead"><div><h2 class="cardtitle">Chrome map</h2><div class="herosub">Point at a project to see its profiles; click a profile to open it or bring it to the front.</div></div>
-        <div class="keys"><span><i class="dot on"></i>Open</span><span><i class="dot idle"></i>No window</span><span><i class="dot off"></i>Closed</span></div></div>
+        <div class="keys"><span><i class="dot on"></i>Open</span><span><i class="dot idle"></i>No window</span><span><i class="dot off"></i>Parked</span></div></div>
       <div class="mapstage" id="mapStage" onmousedown="mapDown()" onmousewheel="mapWheel()" onmouseenter="mapOver=true" onmouseleave="mapOver=false;if(mapSpace){mapSpace=false;this.className='mapstage'}"></div>
     </div>
     <div class="content">
@@ -725,7 +745,7 @@ body.dark .mapctl button:hover{background:#34373F}
         <div class="thead">
           <div class="c-tick"><input type="checkbox" id="tickAll" onclick="tickAll(this.checked)"/></div>
           <div class="c-name">Name</div>
-          <div class="c-act"></div>
+          <div class="c-act"><span class="listkeys"><span><i class="dot on"></i>Open</span><span><i class="dot idle"></i>No window</span><span><i class="dot off"></i>Parked</span></span></div>
         </div>
         <div id="rows"></div>
       </div>
@@ -1011,7 +1031,7 @@ function rowHtml(p,i,sectIndex,colour,last){
   return '<div class="row'+(inProject?' inproj':'')+'" draggable="true" ondragstart="dragStart(\'p:'+jsq(p.key)+'\','+(inProject?'true':'false')+')" ondragend="dragEnd()">'+
     (inProject?elbow(colour,last):'')+
     '<div class="c-tick"><input type="checkbox" '+(ticks[p.key]?'checked="checked" ':'')+'onclick="tick('+i+',this.checked)"/></div>'+
-    '<div class="c-name"><img class="av" src="'+p.thumb+'"/>'+
+    '<div class="c-name"><img class="av" src="'+p.thumb+'"/><i class="dot rdot '+(p.running?'on':'idle')+'" title="'+(p.running?'Open in Chrome':'No window open')+'"></i>'+
       '<input class="nm" value="'+esc(p.name)+'" style="width:'+nameWidth(p.name)+'px" onkeyup="this.style.width=nameWidth(this.value)+\'px\'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/>'+
       '</div>'+
     '<div class="c-act"><span class="hacts">'+toggleBtn(p,i,sectIndex,'')+picBtn(p,i)+
@@ -1023,7 +1043,7 @@ function parkedRowHtml(q,sectIndex,j,colour,last){
   return '<div class="row inproj parked" draggable="true" ondragstart="dragStart(\'a:'+jsq(q.id)+'\',true)" ondragend="dragEnd()">'+
     elbow(colour,last)+
     '<div class="c-tick"></div>'+
-    '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><span class="nmtext">'+esc(q.name)+'</span><span class="parkinfo">Parked &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
+    '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><i class="dot rdot off" title="Parked"></i><span class="nmtext">'+esc(q.name)+'</span><span class="parkinfo">Parked &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
     '<div class="c-act"><span class="hacts">'+unparkBtn('openParked('+sectIndex+','+j+')','')+'</span></div>'+
     '</div>';
 }
@@ -1031,7 +1051,7 @@ function parkedRowHtml(q,sectIndex,j,colour,last){
 function parkedSingleHtml(q,k){
   return '<div class="row parked">'+
     '<div class="c-tick"></div>'+
-    '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><span class="nmtext">'+esc(q.name)+'</span><span class="parkinfo">Parked &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
+    '<div class="c-name"><img class="av" src="'+q.thumb+'" style="opacity:.65"/><i class="dot rdot off" title="Parked"></i><span class="nmtext">'+esc(q.name)+'</span><span class="parkinfo">Parked &middot; '+esc(q.complete?q.size:'tabs and logins only')+'</span></div>'+
     '<div class="c-act"><span class="hacts">'+unparkBtn('unparkSingle('+k+')','')+'</span></div>'+
     '</div>';
 }
@@ -1208,8 +1228,10 @@ function projectState(i){
 // Chrome, Unpark project brings every parked one back.
 function projectBtns(i,cls,withPark){
   var st=projectState(i);
-  return (st.idle ? '<button class="textbtn go'+cls+'" onclick="stop();sact('+i+',\'openProjectWindows\')">Open project</button>' : '')+
-         (st.running ? '<button class="textbtn'+cls+'" onclick="stop();sact('+i+',\'closeProject\')">Close project</button>' : '')+
+  // One button: Close while even one of its profiles has a window open,
+  // Open once none has.
+  return (st.running ? '<button class="textbtn'+cls+'" title="Close the windows of its open profiles" onclick="stop();sact('+i+',\'closeProject\')">Close project</button>'
+          : (st.idle ? '<button class="textbtn go'+cls+'" title="Open every profile in it" onclick="stop();sact('+i+',\'openProjectWindows\')">Open project</button>' : ''))+
          (withPark && st.live ? '<button class="textbtn park'+cls+'" onclick="stop();sact('+i+',\'closeSection\')">Park project</button>' : '')+
          (withPark && st.parked ? '<button class="textbtn go park'+cls+'" onclick="stop();openSection('+i+')">Unpark project</button>' : '');
 }
