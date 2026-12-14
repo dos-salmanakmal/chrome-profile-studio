@@ -871,6 +871,7 @@ private static bool CleanupOwnedInstallPolicy()
         public string deleteSection(string id) { return Guarded(delegate { return owner.Panel.DeleteSection(id); }); }
         public string restoreDeleted(string id) { return Guarded(delegate { return owner.Panel.RestoreDeleted(id); }); }
         public string forgetDeleted(string id) { return Guarded(delegate { return owner.Panel.ForgetDeleted(id); }); }
+        public string removeFromProject(string keys) { return Guarded(delegate { return owner.Panel.RemoveFromProject(keys); }); }
         public string moveToProject(string what, string projectId) { return Guarded(delegate { return owner.Panel.MoveToProject(what, projectId); }); }
         public string projectShortcut(string id, string colour) { return Guarded(delegate { return owner.Panel.ProjectShortcut(id, colour); }); }
         public void setStartWithWindows(bool on) { owner.SetStartWithWindows(on); }

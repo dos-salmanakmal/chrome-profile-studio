@@ -100,10 +100,10 @@ a{color:#7B68EE;text-decoration:none}
 /* A project's profiles hang under its bar like a tree: a line in the
    project's colour comes down from the swatch and turns into each row. */
 .row{position:relative}
-.row.inproj{padding-left:80px}
-.elbow{position:absolute;left:56px;top:0;width:18px;height:100%;border-left:2px solid #C9C9D6}
-.elbow.last{height:50%}
-.elbow i{position:absolute;left:0;top:50%;width:16px;border-top:2px solid #C9C9D6;margin-top:-1px}
+.row.inproj .c-name{padding-left:38px}
+.elbow{position:absolute;left:56px;top:0;width:0;height:100%;border-left:2px solid #C9C9D6}
+.elbow.last{border-left-color:transparent !important}
+.elbow i{position:absolute;left:-2px;top:0;width:16px;height:50%;border-left:2px solid #C9C9D6;border-bottom:2px solid #C9C9D6;border-bottom-left-radius:9px}
 .row[draggable=true]{cursor:default}
 .dropout{display:none;margin:8px 14px;padding:12px;border:2px dashed #C9C9D6;border-radius:8px;text-align:center;font-size:12px;color:#6B6B85}
 body.dragging .dropout{display:block}
@@ -363,6 +363,7 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
     <span id="selCount">0 selected</span>
     <button class="textbtn go" id="selOpen" onclick="runMany('openMany')">Open them</button>
     <button class="textbtn" id="selPut" onclick="runMany('putInSection')">Put in a project</button>
+    <button class="textbtn" id="selOut" onclick="runMany('removeFromProject')" style="display:none">Remove from project</button>
     <button class="textbtn" id="selClear" onclick="clearTicks()">Clear</button>
   </div>
 
@@ -689,7 +690,8 @@ function rowHtml(p,i,sectIndex,colour,last){
     '<div class="c-site"><input class="site" value="'+esc(p.site)+'" placeholder="&mdash;" onchange="saveSite('+i+',this.value)"/></div>'+
     '<div class="c-stat">'+picCell(p.pic)+'</div>'+
     '<div class="c-act">'+
-      (inProject ? '<button class="textbtn" title="Park this profile: it leaves Chrome with its tabs, cookies and logins kept" onclick="closeMemberKey('+sectIndex+',\''+jsq(p.key)+'\')">Close</button>' : '')+
+      (inProject ? '<button class="textbtn" title="Park this profile: it leaves Chrome with its tabs, cookies and logins kept" onclick="closeMemberKey('+sectIndex+',\''+jsq(p.key)+'\')">Close</button>'
+                 : '<button class="textbtn go" title="Open this profile at its website" onclick="act('+i+',\'openProfile\')">Open</button>')+
       '<button class="iconbtn go" title="Open this profile" onclick="act('+i+',\'openProfile\')">'+ICO.open+'</button>'+
       '<button class="iconbtn" title="Change the picture" onclick="act('+i+',\'changePicture\')">'+ICO.pic+'</button>'+
       '<button class="iconbtn" title="Put the Chrome picture back" onclick="act('+i+',\'restorePicture\')">'+ICO.undo+'</button>'+
@@ -846,6 +848,10 @@ function refreshSelbar(){
   byId('selbar').className = page==='list' ? ('selbar on'+(n?'':' idle')) : 'selbar';
   var ids=['selOpen','selPut','selClear'], i;
   for(i=0;i<ids.length;i++){byId(ids[i]).disabled = !n}
+  // Shown once a ticked profile sits in a project.
+  var inProject=false;
+  for(i=0;i<DATA.profiles.length;i++){if(ticks[DATA.profiles[i].key] && DATA.profiles[i].sect){inProject=true}}
+  byId('selOut').style.display = inProject ? '' : 'none';
 }
 function saveName(i,value){
   var p=DATA.profiles[i];

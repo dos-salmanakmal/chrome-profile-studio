@@ -602,6 +602,22 @@ namespace ChromeProfileStudio
             catch (Exception error) { return Fail("move " + profile.Name, error); }
         }
 
+        // The selection bar's Remove from project: the ticked profiles leave
+        // their projects and get their plain names back. Chrome stays open.
+        internal string RemoveFromProject(string keys)
+        {
+            int moved = 0;
+            foreach (ProfileEntry profile in FindMany(keys))
+            {
+                if (String.IsNullOrEmpty(AppRecord.For(profile.Key).Project)) continue;
+                try { Projects.Leave(profile); moved++; }
+                catch { }
+            }
+            if (moved == 0) return "None of the ticked profiles is in a project.";
+            return (moved == 1 ? "1 profile is out of its project." : moved + " profiles are out of their projects.") +
+                (ChromeLive.MainRunning() ? " Chrome's own menu shows the plain name once Chrome is next closed." : "");
+        }
+
         // A desktop shortcut that opens the whole project in one click.
         internal string ProjectShortcut(string projectId, string colour)
         {
