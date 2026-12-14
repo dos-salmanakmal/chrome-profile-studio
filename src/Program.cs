@@ -22,7 +22,7 @@ namespace ChromeProfileStudio
             {
                 // One copy at a time: it runs on in the notification area, so
                 // a second start only hands its request to the first.
-                if (!first) { Requests.Send(request == Requests.Tray ? Requests.Show : request); return; }
+                if (!first) { if (request != Requests.Tray) Requests.Send(request); return; }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new StudioForm(request));

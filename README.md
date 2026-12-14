@@ -57,37 +57,35 @@ Also on Home:
 - **Extensions setup**: a Chrome Web Store link to add an extension to new
   profiles automatically.
 
-### Profiles: All profiles
+### Profiles
 
-![All profiles](docs/screenshots/profiles.png)
+![Profiles](docs/screenshots/profiles.png)
 
-Every profile in one list, grouped by section, picture or not at all. For each:
-open it at its website, rename it, set its website, change or restore its
-picture, or delete it. Tick several to open them together or put them in a
-section.
+One list. Profiles in no project come first as plain rows; each project
+follows, with its profiles hanging under its bar on a line in the project's
+colour. Click a project bar to fold it away. For each profile: open it at its
+website, rename it, set its website, change or restore its picture, or delete
+it. Tick several to open them together or put them in a project.
 
-### Profiles: Sections
+A project groups profiles for one piece of work, such as "STR Cleaning App" or
+"STR Phone App". Its profiles carry the project's tag in their name. You choose
+the style: `Admin (Cleaning)`, `Cleaning, Admin`, `Cleaning - Admin` or plain.
 
-A section groups profiles for one piece of work, such as "STR Cleaning App" or
-"STR Phone App". Members carry the section's tag in their name. You choose the
-style: `Admin (Cleaning)`, `Cleaning, Admin`, `Cleaning - Admin` or plain.
+- **Open project** / **Close project**, next to the project's name, bring back
+  or park the whole project. **Open** / **Close** beside a profile do the same
+  for one profile.
+- **Drag** a profile, open or closed, onto a project bar to move it there, or to
+  the top of the list to take it out of its project.
+- The **...** menu on a project: **Add desktop shortcut** (one click opens the
+  whole project, without showing the app), **Rename**, **Ungroup**, **Delete**.
 
-Each section lists its profiles underneath it:
-
-- **Close section** / **Open section** park or bring back the whole section.
-- **Close** / **Open** beside each profile do the same for one profile.
-- **Open ticked** launches the ticked open profiles and brings back the ticked
-  parked ones.
-- **Rename**, **Ungroup** and **Delete** act on the section.
-
-**Parking keeps everything.** A parked profile leaves Chrome with its tabs,
+**Parking keeps everything.** A closed profile leaves Chrome with its tabs,
 cookies, logins, bookmarks and history kept, and frees its picture slot. It
-waits inside its section, never on the Deleted page. A section's **Delete**
-only deletes its open profiles; parked ones are left alone.
+waits inside its project, never on the Deleted page. A project's **Delete**
+only deletes its open profiles; closed ones are left alone.
 
-The **Icons in use** panel shows which picture is on each of Chrome's slots and
-who wears it.
-
+The Home page shows how many profiles are open and closed, per project, and
+which picture is on each of Chrome's slots.
 ### Deleted
 
 Only profiles you deleted appear here: from this app, or inside Chrome itself.
@@ -103,9 +101,13 @@ with its tabs and logins, though not its extensions.
 
 - Any PNG, ICO, JPG or BMP can be a profile's picture. It shows in Chrome's
   profile menu and on desktop shortcuts.
-- **Taskbar:** while the app is running (minimised is fine), each open profile
-  window's taskbar button shows its picture. Chrome still draws its own small
-  badge in the corner, which no other program can change.
+- **Taskbar:** while the app is running, each open profile window's taskbar
+  button shows its picture. Chrome still draws its own small badge in the
+  corner, which no other program can change.
+- **It keeps running:** the window's X hides the app to the notification area
+  (by the clock), so the pictures keep working. Right-click its icon there and
+  choose **Quit** to stop it. It also starts with Windows, hidden; switch that
+  off in **Settings**.
 - **Shared slots:** Chrome has 29 picture slots. Profiles using the same
   picture file share one slot, so 29 means 29 different pictures, not 29
   profiles.
@@ -113,9 +115,13 @@ with its tabs and logins, though not its extensions.
 
 ## Things worth knowing
 
-- **Close Chrome** before creating, renaming, picturing, closing, reopening or
-  deleting. The app asks first and never closes Chrome behind your back.
-  Opening a profile does not need it.
+- **Chrome can stay open** for opening, closing, renaming, picturing and moving
+  profiles between projects. Only the windows of the profile being changed
+  close, after the app asks, and they reopen with their tabs. A renamed profile
+  appears under its new name at once; its old entry stays in Chrome's own menu
+  until Chrome is next closed, and opening it leads to the renamed profile.
+- **Close Chrome** before creating, deleting, ungrouping or restoring. The app
+  asks first and never closes Chrome behind your back.
 - **Pinned taskbar shortcuts** can keep an old icon until you unpin and pin
   them again. That is Windows caching.
 
