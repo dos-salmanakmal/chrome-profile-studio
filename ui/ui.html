@@ -573,7 +573,9 @@ body.dark .lnode .halo{opacity:.08}
 
 /* ------------------------------------------------- buttons that follow -- */
 .textbtn.mini{height:22px;padding:0 9px;margin-left:4px;font-size:11px;border-radius:11px}
-.gbtns{display:block;flex:0 0 auto;margin-left:6px;white-space:nowrap}
+.gbtns{display:none;position:absolute;right:8px;top:50%;margin-top:-11px;padding-left:10px;background:#FFFFFF;white-space:nowrap}
+.gnode:hover .gbtns{display:block}
+body.dark .gbtns{background:#2A2D34}
 .dot.idle{background:#C3C8D2}
 .mark{background:#FFFFFF;border:1px solid #E6E8EE}
 .mark svg{display:block}
