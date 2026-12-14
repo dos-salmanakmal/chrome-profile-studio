@@ -214,6 +214,8 @@ body.dragging .dropout{display:block}
 .content{display:flex;align-items:flex-start}
 .card{border:1px solid #E6E6EB;border-radius:9px;padding:16px}
 .batch{flex:2;min-width:0;margin-right:14px}
+.listcard{flex:2.7;min-width:0;margin-right:14px;padding:0;overflow:hidden}
+.listcard .toolbar{border-bottom:1px solid #EDEDF1}
 .recent{flex:1;min-width:0}
 .recent .card{margin-bottom:14px}
 .nowtop{display:flex;margin-bottom:12px}
@@ -330,8 +332,8 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
 
 <div class="rail">
   <div class="mark">C</div>
-  <button class="railbtn on" id="rail-overview" onclick="go('overview')"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"></path></svg><span>Home</span></button>
-  <button class="railbtn" id="rail-list" onclick="go('list')"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"></circle><path d="M2.6 20c0-3.6 2.8-5.4 6.4-5.4s6.4 1.8 6.4 5.4"></path><path d="M16.5 5.2a3.4 3.4 0 0 1 0 6.6M21.6 20c0-2.7-1.6-4.3-3.4-4.8"></path></svg><span>Profiles</span></button>
+  <button class="railbtn on" id="rail-list" onclick="go('list')"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"></path></svg><span>Home</span></button>
+  <button class="railbtn" id="rail-add" onclick="go('add')"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"></circle><path d="M2.6 20c0-3.6 2.8-5.4 6.4-5.4s6.4 1.8 6.4 5.4"></path><path d="M19 8v6M16 11h6"></path></svg><span>Add profiles</span></button>
   <button class="railbtn" id="rail-deleted" onclick="go('deleted')"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"></path></svg><span>Deleted</span></button>
   <button class="railbtn railgap" onclick="openSettings()"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.3 14.8a1.7 1.7 0 0 0 .3 1.9 2 2 0 1 1-2.9 2.8 1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2 2 2 0 1 1-2.8-2.8A1.7 1.7 0 0 0 3 14a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9 2 2 0 1 1 2.8-2.8A1.7 1.7 0 0 0 10 3a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2 2 2 0 1 1 2.8 2.8A1.7 1.7 0 0 0 21 10a2 2 0 1 1 0 4 1.7 1.7 0 0 0-1.7.8z"></path></svg><span>Settings</span></button>
   <button class="railbtn" onclick="window.external.openGithub()"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5A2.5 2.5 0 1 1 12 12v2"></path><path d="M12 17.4v.2"></path></svg><span>About</span></button>
@@ -350,25 +352,12 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
     </span>
   </div>
 
-  <div class="toolbar" id="toolbar">
-    <button class="pill-btn" id="newProjectBtn" onclick="call('newSection')"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>New project</button>
-    <button class="pill-btn" onclick="call('refresh')"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"></path></svg>Refresh</button>
-    <span class="toolright">
-      <input class="search" id="search" type="text" placeholder="Search profiles" onkeyup="render()"/>
-      <button class="primary" onclick="openAdd()">+ Add profile</button>
-    </span>
-  </div>
 
-  <div class="selbar" id="selbar">
-    <span id="selCount">0 selected</span>
-    <button class="textbtn go" id="selOpen" onclick="runMany('openMany')">Open them</button>
-    <button class="textbtn" id="selPut" onclick="runMany('putInSection')">Put in a project</button>
-    <button class="textbtn" id="selOut" onclick="runMany('removeFromProject')" style="display:none">Remove from project</button>
-    <button class="textbtn" id="selClear" onclick="clearTicks()">Clear</button>
-  </div>
 
-  <!-- ------------------------------------------------------- overview -- -->
-  <div class="pane on" id="pane-overview">
+  <!-- ------------------------------------------------------- home -- -->
+  <!-- Home is the profile list: counts on top, the list, and beside it
+       the open/closed counts and the icons in use. -->
+  <div class="pane on" id="pane-list">
    <div class="sheet">
     <div class="stats">
       <button class="stat" onclick="go('list')">
@@ -393,6 +382,52 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
       </button>
     </div>
 
+    <div class="content">
+      <div class="card listcard">
+      <div class="toolbar" id="toolbar">
+        <button class="pill-btn" id="newProjectBtn" onclick="call('newSection')"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>New project</button>
+        <button class="pill-btn" onclick="call('refresh')"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"></path></svg>Refresh</button>
+        <span class="toolright">
+          <input class="search" id="search" type="text" placeholder="Search profiles" onkeyup="render()"/>
+          <button class="primary" onclick="openAdd()">+ Add profile</button>
+        </span>
+      </div>
+      <div class="selbar" id="selbar">
+        <span id="selCount">0 selected</span>
+        <button class="textbtn go" id="selOpen" onclick="runMany('openMany')">Open them</button>
+        <button class="textbtn" id="selPut" onclick="runMany('putInSection')">Put in a project</button>
+        <button class="textbtn" id="selOut" onclick="runMany('removeFromProject')" style="display:none">Remove from project</button>
+        <button class="textbtn" id="selClear" onclick="clearTicks()">Clear</button>
+      </div>
+        <div class="thead">
+          <div class="c-tick"><input type="checkbox" id="tickAll" onclick="tickAll(this.checked)"/></div>
+          <div class="c-name">Name</div>
+          <div class="c-site">Website</div>
+          <div class="c-stat">Picture</div>
+          <div class="c-act">Actions</div>
+        </div>
+        <div id="rows"></div>
+      </div>
+      <div class="recent">
+        <div class="card">
+          <h2 class="cardtitle">Profiles right now</h2>
+          <div id="nowBody"></div>
+        </div>
+        <div class="card">
+          <h2 class="cardtitle">Icons in use</h2>
+          <div id="slotBody"></div>
+        </div>
+        <!-- Batch progress still arrives here from the app; it is shown in
+             the status line at the foot of the page instead. -->
+        <div id="activityList" style="display:none"></div>
+      </div>
+    </div>
+   </div>
+  </div>
+
+  <!-- --------------------------------------------------- add profiles -- -->
+  <div class="pane" id="pane-add">
+   <div class="sheet">
     <div class="content">
       <div class="card batch">
         <h2 class="cardtitle">New profile batch</h2>
@@ -431,47 +466,32 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
           </div>
         </div>
         <div class="formfoot">
-          <button class="linkbtn" onclick="go('list')">See all profiles &rarr;</button>
+          <button class="linkbtn" onclick="go('list')">&larr; Back to profiles</button>
           <button class="bigbtn" id="createBtn" onclick="createProfiles()">Create profiles</button>
         </div>
       </div>
 
       <div class="recent">
         <div class="card">
-          <h2 class="cardtitle">Profiles right now</h2>
-          <div id="nowBody"></div>
+          <h2 class="cardtitle">Add one profile</h2>
+          <div class="group">
+            <label class="lbl" for="addName">Name</label>
+            <input id="addName" class="fld" type="text" placeholder="Admin"/>
+          </div>
+          <div class="group">
+            <label class="lbl" for="addSite">Website it opens</label>
+            <input id="addSite" class="fld" type="text" placeholder="https://app.example.com"/>
+            <p class="hint">Uses the options of the batch beside it.</p>
+          </div>
+          <div class="formfoot"><span></span><button class="bigbtn" onclick="addOne()">Create it</button></div>
         </div>
-        <div class="card">
-          <h2 class="cardtitle">Icons in use</h2>
-          <div id="slotBody"></div>
-        </div>
-        <!-- Batch progress still arrives here from the app; it is shown in
-             the status line at the foot of the page instead. -->
-        <div id="activityList" style="display:none"></div>
       </div>
     </div>
    </div>
   </div>
 
-  <!-- ----------------------------------------------------------- list -- -->
-  <div class="pane" id="pane-list">
-    <div class="thead">
-      <div class="c-tick"><input type="checkbox" id="tickAll" onclick="tickAll(this.checked)"/></div>
-      <div class="c-name">Name</div>
-      <div class="c-site">Website</div>
-      <div class="c-stat">Picture</div>
-      <div class="c-act">Actions</div>
-    </div>
-    <div id="rows"></div>
-  </div>
-
   <!-- -------------------------------------------------------- deleted -- -->
   <div class="pane" id="pane-deleted">
-    <div class="notice">
-      <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v.2M12 11.5v4.5"></path></svg>
-      <p>Only profiles you delete show here &mdash; from this app or <b>in Chrome itself</b> &mdash; with their tabs, cookies, logins, bookmarks and history. Closing a project only parks its profiles: they wait inside the project, not here.</p>
-      <button class="textbtn" onclick="call('catchUp')">Look again</button>
-    </div>
     <div class="thead">
       <div class="c-name">Profile</div>
       <div class="c-when">Deleted</div>
@@ -488,20 +508,6 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
 
 <div class="toast" id="toast"></div>
 
-<div class="overlay" id="addOverlay" onclick="if(event.srcElement===this)closeOverlay('addOverlay')">
-  <div class="modal">
-    <h2>Add a profile</h2>
-    <p>One profile, made the way a batch is. It appears in Chrome&rsquo;s profile panel straight away.</p>
-    <div class="modal-label">NAME</div>
-    <input class="modal-full" id="addName" type="text" placeholder="Admin"/>
-    <div class="modal-label">WEBSITE IT OPENS</div>
-    <input class="modal-full" id="addSite" type="text" placeholder="https://app.example.com"/>
-    <div class="modal-actions">
-      <button class="modal-secondary" onclick="closeOverlay('addOverlay')">Cancel</button>
-      <button class="modal-primary" onclick="addOne()">Create it</button>
-    </div>
-  </div>
-</div>
 
 <div class="overlay" id="numberedOverlay" onclick="if(event.srcElement===this)closeOverlay('numberedOverlay')">
   <div class="modal">
@@ -558,7 +564,7 @@ body.dark .mrow .msub,body.dark .mrow.empty,body.dark .mfoot .msel{color:#A6A6BE
 
 <script type="text/javascript">
 var DATA = {profiles:[],sections:[],deleted:[],slots:[],slotSummary:'',summary:''};
-var page = 'overview', ticks = {}, pickedSection = '', shut = {};
+var page = 'list', ticks = {}, pickedSection = '', shut = {};
 var GCOL = ['#7B68EE','#FF3C78','#1BA85C','#FF8A3C','#2BB3C0','#9A5BD6'];
 var SEP = '\u0001';
 
@@ -592,12 +598,12 @@ function runMany(fn){
 }
 
 /* ----------------------------------------------------------- navigation -- */
-var TITLES = {overview:'Overview',list:'Profiles',deleted:'Deleted'};
+var TITLES = {list:'Home',add:'Add profiles',deleted:'Deleted'};
 function go(name){
   // Profiles and projects are one page now; old links to 'sections' land there.
-  if(name==='sections'){name='list'}
+  if(name==='sections'||name==='overview'){name='list'}
   page = name;
-  var all=['overview','list','deleted'], i;
+  var all=['list','add','deleted'], i;
   for(i=0;i<all.length;i++){
     var on = all[i]===name;
     var pane=byId('pane-'+all[i]);
@@ -605,9 +611,6 @@ function go(name){
     var rail=byId('rail-'+all[i]); if(rail){rail.className = on?'railbtn on':'railbtn'}
   }
   byId('crumbHere').innerHTML = TITLES[name];
-  byId('toolbar').style.display = (name==='overview') ? 'none' : 'flex';
-  byId('newProjectBtn').style.display = (name==='list') ? 'inline-flex' : 'none';
-  byId('search').style.display = (name==='list') ? 'inline-block' : 'none';
   if(name!=='list'){ticks={};byId('selbar').className='selbar'}
   // Opening the Deleted page is the moment to look for profiles deleted in
   // Chrome itself, which leave no trace for the app to be told about.
@@ -653,7 +656,7 @@ function act(i,fn){call(fn,DATA.profiles[i].key)}
 function sact(i,fn){call(fn,DATA.sections[i].id)}
 function dact(i,fn){call(fn,DATA.deleted[i].id)}
 function openSectionAt(i){var id=DATA.sections[i].id;delete shut[id];pickedSection=id;go('list')}
-function openSingles(){pickedSection='';go('list');var r=byId('rows');if(r&&r.parentNode){r.parentNode.scrollTop=0}}
+function openSingles(){pickedSection='';go('list');var r=byId('rows');if(r){r.scrollIntoView()}}
 
 function matches(p,q){
   if(!q){return true}
@@ -1018,11 +1021,11 @@ function createProfiles(){
     byId('shortcuts').checked,byId('continueSession').checked,
     byId('autoInstallExtension').checked,byId('extensionUrl').value);
 }
-function openAdd(){byId('addName').value='';byId('addSite').value=byId('batchWebsite').value;byId('addOverlay').style.display='flex'}
+function openAdd(){go('add');byId('addSite').value=byId('addSite').value||byId('batchWebsite').value;try{byId('addName').focus()}catch(e){}}
 function addOne(){
   var name=byId('addName').value.replace(/^\s+|\s+$/g,'');
   if(!name){alert('Give the profile a name first.');return}
-  closeOverlay('addOverlay');
+  byId('addName').value='';
   bridge().createNamed(name,byId('addSite').value,byId('shortcuts').checked,
     byId('continueSession').checked,byId('autoInstallExtension').checked,byId('extensionUrl').value);
 }
@@ -1056,7 +1059,7 @@ function initializeUi(path,profiles,extensions,shortcuts){
 function profilesChanged(){pull()}
 clearActivity();
 updateCount();
-go('overview');
+go('list');
 pull();
 </script>
 <div class="gmenu" id="gmenu" onclick="stop()"></div>
