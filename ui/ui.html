@@ -570,13 +570,23 @@ body.dark .gnode,body.dark .pnode,body.dark .pbtns{background:#2A2D34;border-col
 body.dark .gnode b,body.dark .gn,body.dark .pname,body.dark .lcount b{color:#F2F3F7}
 body.dark .gc,body.dark .lcount,body.dark .pnode.off .pname,body.dark .mapempty{color:#9A9EAA}
 body.dark .lnode .halo{opacity:.08}
+
+/* ------------------------------------------------- buttons that follow -- */
+.textbtn.mini{height:22px;padding:0 9px;margin-left:4px;font-size:11px;border-radius:11px}
+.gbtns{display:block;flex:0 0 auto;margin-left:6px;white-space:nowrap}
+.dot.idle{background:#C3C8D2}
+.mark{background:#FFFFFF;border:1px solid #E6E8EE}
+.mark svg{display:block}
+.crumb .chip{background:transparent;width:18px;height:18px}
+.crumb .chip svg{display:block}
+body.dark .mark{background:#2A2D34;border-color:#34373F}
 </style>
 </head>
 <body>
 <div class="app">
 
 <div class="rail">
-  <div class="mark">C</div>
+  <div class="mark" title="Chrome Profile Studio"><svg viewBox="0 0 32 32" width="24" height="24"><path d="M16 4 28 10.5 16 17 4 10.5Z" fill="#6C5CE7"/><path d="M4 15.5 16 22 28 15.5V20L16 26.5 4 20Z" fill="#2FB99A"/></svg></div>
   <button class="railbtn on" id="rail-list" onclick="go('list')"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"></path></svg><span>Home</span></button>
   <button class="railbtn" id="rail-add" onclick="go('add')"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"></circle><path d="M2.6 20c0-3.6 2.8-5.4 6.4-5.4s6.4 1.8 6.4 5.4"></path><path d="M19 8v6M16 11h6"></path></svg><span>Add profiles</span></button>
   <button class="railbtn" id="rail-deleted" onclick="go('deleted')"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"></path></svg><span>Deleted</span></button>
@@ -588,7 +598,7 @@ body.dark .lnode .halo{opacity:.08}
 <div class="work">
 
   <div class="crumbs">
-    <span class="crumb"><span class="chip">C</span>Chrome</span>
+    <span class="crumb"><span class="chip" id="crumbLogo"></span>Chrome</span>
     <span class="sep">/</span>
     <span class="crumb" id="crumbHere">Overview</span>
     <span class="crumbright">
@@ -629,7 +639,7 @@ body.dark .lnode .halo{opacity:.08}
 
     <div class="card mapcard">
       <div class="maphead"><div><h2 class="cardtitle">Chrome map</h2><div class="herosub">Point at a project to see its profiles; point at a profile for its buttons.</div></div>
-        <div class="keys"><span><i class="dot on"></i>Open</span><span><i class="dot off"></i>Closed</span></div></div>
+        <div class="keys"><span><i class="dot on"></i>Open</span><span><i class="dot idle"></i>No window</span><span><i class="dot off"></i>Closed</span></div></div>
       <div class="mapstage" id="mapStage"></div>
     </div>
     <div class="content">
@@ -708,11 +718,11 @@ body.dark .lnode .halo{opacity:.08}
           <div class="toolrow">
           <button class="nav" onclick="openExtensionsSetup()"><svg class="ico" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"></path></svg>Extensions setup</button>
           <button class="nav" onclick="openNumbered()"><svg class="ico" viewBox="0 0 24 24"><path d="M5 7h2v10M11 7h8M11 12h8M11 17h8"></path></svg>Numbered profiles</button>
-          <button class="nav" onclick="window.external.openFolder()"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Open the Chrome folder</button>
+          <button class="nav" onclick="window.external.openFolder()"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>Open the profiles folder</button>
           </div>
         </div>
         <div class="formfoot">
-          <button class="linkbtn" onclick="go('list')">&larr; Back to profiles</button>
+          <span></span>
           <button class="bigbtn" id="createBtn" onclick="createProfiles()">Create profiles</button>
         </div>
       </div>
@@ -904,15 +914,30 @@ var ICO = {
   clock:'<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>'
 };
 function picCell(state){
-  if(state==='on'){return '<span class="picchip">'+ICO.check+'Custom</span>'}
+  if(state==='on'){return '<span class="picchip" title="It wears a picture chosen here">'+ICO.check+'Own</span>'}
   if(state==='waiting'){return '<span class="picchip wait" title="This app remembers a picture for it, but Chrome has it on a stock avatar because no picture slot was free.">'+ICO.clock+'Waiting</span>'}
-  return '<span class="picnone">Chrome default</span>';
+  return '<span class="picnone" title="It wears one of Chrome\'s own avatars">Stock</span>';
 }
 // The tree line a project's row hangs from; the last one stops halfway.
 function elbow(colour,last){
   return '<span class="elbow'+(last?' last':'')+'" style="border-color:'+colour+'"><i style="border-color:'+colour+'"></i></span>';
 }
-// A profile that is in Chrome. Inside a project it also gets a Close button.
+// One button that follows the profile: Open when it has no Chrome window,
+// Close when it has one. Inside a project Close parks it, as before; a
+// single profile just has its windows closed.
+function toggleBtn(p,i,sectIndex,cls){
+  if(!p.running){return '<button class="textbtn go'+cls+'" title="Open this profile at its website" onclick="stop();act('+i+',\'openProfile\')">Open</button>'}
+  if(sectIndex!==undefined&&sectIndex!==null){return '<button class="textbtn'+cls+'" title="Close it: it leaves Chrome with its tabs, cookies and logins kept, waiting in its project" onclick="stop();closeMemberKey('+sectIndex+',\''+jsq(p.key)+'\')">Close</button>'}
+  return '<button class="textbtn'+cls+'" title="Close its Chrome windows; its tabs come back when it opens again" onclick="stop();act('+i+',\'closeWindows\')">Close</button>';
+}
+// Picture and restore share a place: with its own picture the profile offers
+// to put Chrome's back, without one it offers to choose one.
+function picBtn(p,i){
+  return p.pic==='none'
+    ? '<button class="iconbtn" title="Choose a picture" onclick="act('+i+',\'changePicture\')">'+ICO.pic+'</button>'
+    : '<button class="iconbtn" title="Put the Chrome picture back" onclick="act('+i+',\'restorePicture\')">'+ICO.undo+'</button>';
+}
+// A profile that is in Chrome.
 // Every row can be dragged onto a project bar.
 function rowHtml(p,i,sectIndex,colour,last){
   var inProject = sectIndex!==undefined && sectIndex!==null;
@@ -923,12 +948,7 @@ function rowHtml(p,i,sectIndex,colour,last){
       '<input class="nm" value="'+esc(p.name)+'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/></div>'+
     '<div class="c-site"><input class="site" value="'+esc(p.site)+'" placeholder="&mdash;" onchange="saveSite('+i+',this.value)"/></div>'+
     '<div class="c-stat">'+picCell(p.pic)+'</div>'+
-    '<div class="c-act">'+
-      (inProject ? '<button class="textbtn" title="Park this profile: it leaves Chrome with its tabs, cookies and logins kept" onclick="closeMemberKey('+sectIndex+',\''+jsq(p.key)+'\')">Close</button>'
-                 : '<button class="textbtn go" title="Open this profile at its website" onclick="act('+i+',\'openProfile\')">Open</button>')+
-      '<button class="iconbtn go" title="Open this profile" onclick="act('+i+',\'openProfile\')">'+ICO.open+'</button>'+
-      '<button class="iconbtn" title="Change the picture" onclick="act('+i+',\'changePicture\')">'+ICO.pic+'</button>'+
-      '<button class="iconbtn" title="Put the Chrome picture back" onclick="act('+i+',\'restorePicture\')">'+ICO.undo+'</button>'+
+    '<div class="c-act">'+toggleBtn(p,i,sectIndex,'')+picBtn(p,i)+
       '<button class="iconbtn danger" title="Delete this profile" onclick="act('+i+',\'deleteProfile\')">'+ICO.trash+'</button>'+
     '</div></div>';
 }
@@ -1043,9 +1063,7 @@ function renderList(){
     for(j=0;j<open.length;j++){var k=profileIndex(open[j].key);if(k>=0 && matches(DATA.profiles[k],q)){openIdx.push(k)}}
     for(j=0;j<parked.length;j++){if(!q || (parked[j].name||'').toLowerCase().indexOf(q.toLowerCase())>=0 || (s.name||'').toLowerCase().indexOf(q.toLowerCase())>=0){parkIdx.push(j)}}
     if(q && !openIdx.length && !parkIdx.length){continue}
-    var main =
-      (parked.length ? '<button class="textbtn go" onclick="openSection('+i+')">Open project</button>' : '')+
-      (open.length ? '<button class="textbtn" onclick="sact('+i+',\'closeSection\')">Close project</button>' : '');
+    var main=projectBtns(i,'');
     h += groupHeadHtml(s.id,'','<span class="swatch" style="background:'+colour+';margin-right:10px">'+esc((s.tag||s.name||'?').substring(0,1).toUpperCase())+'</span>',
       s.name,s.tag,(open.length||parked.length)?countText(open.length,parked.length):'Empty',main,i);
     if(!shut[s.id]){
@@ -1105,6 +1123,18 @@ function sectionById(id){var i;for(i=0;i<DATA.sections.length;i++){if(DATA.secti
 function stop(){if(window.event){window.event.cancelBubble=true}}
 function jsq(t){return String(t).replace(/\\/g,'\\\\').replace(/'/g,"\\'")}
 function said(fn){var t='';try{t=fn()}catch(e){t='That did not work: '+e.message}pull();if(t){setStatus(t)}}
+// Open project starts every profile in it that has no window (closed ones
+// come back); Close project parks the ones in Chrome.
+function projectState(i){
+  var s=DATA.sections[i], m=s.members||[], idle=(s.parkedList||[]).length, j, live=0;
+  for(j=0;j<m.length;j++){var k=profileIndex(m[j].key);if(k>=0){live++;if(!DATA.profiles[k].running){idle++}}}
+  return {idle:idle,live:live};
+}
+function projectBtns(i,cls){
+  var st=projectState(i);
+  return (st.idle ? '<button class="textbtn go'+cls+'" onclick="stop();sact('+i+',\'openProject\')">Open project</button>' : '')+
+         (st.live ? '<button class="textbtn'+cls+'" onclick="stop();sact('+i+',\'closeSection\')">Close project</button>' : '');
+}
 function closeMemberKey(i,key){var s=DATA.sections[i];said(function(){return bridge().closeMember(s.id,key)})}
 function openParked(i,j){var s=DATA.sections[i];said(function(){return bridge().reopenMembers(s.id,s.parkedList[j].id)})}
 function openSection(i){
@@ -1119,12 +1149,12 @@ function openSection(i){
 var SINGLE_COLOUR='#A3ABBD', mapSel=-1, mapDrawn=-2;
 function groups(){
   var g=[], i, j, people=[];
-  for(i=0;i<DATA.profiles.length;i++){var p=DATA.profiles[i];if(!p.sect){people.push({name:p.name,thumb:p.thumb,open:true,i:i})}}
+  for(i=0;i<DATA.profiles.length;i++){var p=DATA.profiles[i];if(!p.sect){people.push({name:p.name,thumb:p.thumb,open:true,run:p.running,i:i})}}
   g.push({name:'Single profiles',letter:'·',open:people.length,closed:0,colour:SINGLE_COLOUR,people:people});
   for(i=0;i<DATA.sections.length;i++){
     var s=DATA.sections[i], m=s.members||[], q=s.parkedList||[];
     people=[];
-    for(j=0;j<m.length;j++){var k=profileIndex(m[j].key);if(k>=0){people.push({name:DATA.profiles[k].name,thumb:DATA.profiles[k].thumb,open:true,i:k,s:i})}}
+    for(j=0;j<m.length;j++){var k=profileIndex(m[j].key);if(k>=0){people.push({name:DATA.profiles[k].name,thumb:DATA.profiles[k].thumb,open:true,run:DATA.profiles[k].running,i:k,s:i})}}
     for(j=0;j<q.length;j++){people.push({name:q[j].name,thumb:q[j].thumb,open:false,s:i,j:j})}
     g.push({name:s.name,letter:(s.tag||s.name||'?').substring(0,1).toUpperCase(),open:m.length,closed:q.length,colour:GCOL[i%GCOL.length],people:people});
   }
@@ -1160,7 +1190,7 @@ function paintMap(force){
   var sel=g[mapSel], ppl=sel.people, n=ppl.length;
   var cols=n>10?2:1, per=Math.max(1,Math.ceil(n/cols));
   var H=Math.max(300,Math.max(g.length*62,per*40)+30), W=st.offsetWidth||1000; mapW=W;
-  var LX=104, GX=230, GW=200, PW=236, gapX=Math.max(70,Math.min(170,W-GX-GW-cols*(PW+14)-6));
+  var LX=104, GX=230, GW=280, PW=236, gapX=Math.max(70,Math.min(170,W-GX-GW-cols*(PW+14)-6));
   var PX=GX+GW+gapX, gy=[], h='', svg='';
   st.style.height=H+'px';
   // Chrome and the branch to every group.
@@ -1176,10 +1206,9 @@ function paintMap(force){
     svg+=curve(GX+GW,gy[mapSel],x,y,sel.colour,1.3,ppl[k].open?.7:.4);
     var o=ppl[k], btn;
     if(o.j!==undefined){btn='<button class="textbtn go" onclick="openParked('+o.s+','+o.j+')">Open</button>'}
-    else if(o.s!==undefined){btn='<button class="textbtn go" onclick="act('+o.i+',\'openProfile\')">Open</button><button class="textbtn" onclick="closeMemberKey('+o.s+',\''+jsq(DATA.profiles[o.i].key)+'\')">Close</button>'}
-    else{btn='<button class="textbtn go" onclick="act('+o.i+',\'openProfile\')">Open</button>'}
+    else{btn=toggleBtn(DATA.profiles[o.i],o.i,o.s,'')}
     h+='<div class="pnode'+(o.open?'':' off')+'" style="left:'+x+'px;top:'+(y-17)+'px;width:'+PW+'px">'+
-       '<img src="'+o.thumb+'"/><span class="pname">'+esc(o.name)+'</span><i class="dot '+(o.open?'on':'off')+'"></i>'+
+       '<img src="'+o.thumb+'"/><span class="pname">'+esc(o.name)+'</span><i class="dot '+(o.run?'on':(o.open?'idle':'off'))+'" title="'+(o.run?'Open in Chrome':(o.open?'In Chrome, no window':'Closed'))+'"></i>'+
        '<span class="pbtns">'+btn+'</span></div>';
   }
   if(!n){h+='<div class="mapempty" style="left:'+PX+'px;top:'+(gy[mapSel]-10)+'px">Nothing here yet.</div>'}
@@ -1187,7 +1216,8 @@ function paintMap(force){
     h+='<div class="gnode'+(i===mapSel?' on':'')+'" style="left:'+GX+'px;top:'+(gy[i]-25)+'px;width:'+GW+'px'+(i===mapSel?';border-color:'+g[i].colour:'')+'"'+
        ' onmouseover="mapPick('+i+')" onclick="goGroup('+i+')" title="Click to go to it in the list">'+
        '<span class="swatch" style="background:'+g[i].colour+'">'+esc(g[i].letter)+'</span>'+
-       '<b>'+(g[i].open+g[i].closed)+'</b><span class="gtext"><span class="gn">'+esc(g[i].name)+'</span><span class="gc">'+countText(g[i].open,g[i].closed)+'</span></span></div>';
+       '<b>'+(g[i].open+g[i].closed)+'</b><span class="gtext"><span class="gn">'+esc(g[i].name)+'</span><span class="gc">'+countText(g[i].open,g[i].closed)+'</span></span>'+
+       (i>0?'<span class="gbtns">'+projectBtns(i-1,' mini').replace(/ project</g,'<')+'</span>':'')+'</div>';
   }
   h+='<div class="lnode" style="left:'+(LX-72)+'px;top:'+(H/2-72)+'px"><svg viewBox="-80 -80 160 160" width="144" height="144" xmlns="http://www.w3.org/2000/svg">'+
      '<circle class="halo" r="78" fill="#FFFFFF" opacity=".7"/><circle class="halo" r="72" fill="none" stroke="#E3E6EC" stroke-width="1"/>'+chromeLogo(58)+'</svg>'+
@@ -1197,7 +1227,7 @@ function paintMap(force){
 var mapPicked=false;
 function mapPick(k){mapPicked=true;if(k!==mapSel){mapSel=k;paintMap()}}
 function goGroup(k){if(k===0){openSingles()}else{openSectionAt(k-1)}}
-function paintNow(){paintMap(true)}
+function paintNow(){paintMap(true);var c=byId('crumbLogo');if(c&&!c.firstChild){c.innerHTML='<svg viewBox="-60 -60 120 120" width="18" height="18" xmlns="http://www.w3.org/2000/svg">'+chromeLogo(58)+'</svg>'}}
 // The map is laid out to the card's width, so it is redrawn when that changes.
 var mapW=0, mapTimer=null;
 window.onresize=function(){if(mapTimer){window.clearTimeout(mapTimer)}mapTimer=window.setTimeout(function(){var st=byId('mapStage');if(st&&st.offsetWidth&&st.offsetWidth!==mapW){mapW=st.offsetWidth;paintMap(true)}},150)};

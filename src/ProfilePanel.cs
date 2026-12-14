@@ -61,6 +61,7 @@ namespace ChromeProfileStudio
                 string root = rows.Count > 0 ? rows[0].UserDataDir : "";
 
                 var profiles = new List<object>();
+                HashSet<string> openIds = Taskbar.OpenAppIds();
                 foreach (ProfileEntry profile in rows)
                 {
                     ProfileNote note = AppRecord.For(profile.Key);
@@ -82,6 +83,7 @@ namespace ChromeProfileStudio
                     one["slot"] = profile.AvatarIndex;
                     one["folder"] = profile.FolderPath + "  -  " + AvatarCatalog.LabelForIndex(profile.AvatarIndex);
                     one["thumb"] = DataUri(Thumbnail(profile));
+                    one["running"] = openIds.Contains(Taskbar.AppIdFor(profile));
                     profiles.Add(one);
                 }
                 payload["profiles"] = profiles;
@@ -637,24 +639,47 @@ namespace ChromeProfileStudio
         {
             Project project = Projects.ById(projectId);
             if (project == null) return "That project is gone.";
-            rows = ChromeData.ListAll();
             List<ArchivedProfile> parked = Archive.InProject(project.Id);
+            string said = null;
+            var reopened = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (parked.Count > 0)
             {
+                var before = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (ProfileEntry was in Projects.Members(project, ChromeData.ListAll())) before.Add(was.Key);
                 var ids = new List<string>();
                 foreach (ArchivedProfile entry in parked) ids.Add(entry.Id);
-                return ReopenMembers(project.Id, String.Join("\u0001", ids.ToArray()));
+                said = ReopenMembers(project.Id, String.Join("\u0001", ids.ToArray()));
+                foreach (ProfileEntry now in Projects.Members(project, ChromeData.ListAll()))
+                    if (!before.Contains(now.Key)) reopened.Add(now.Key);
             }
+            // Members that were already in Chrome but have no window start
+            // too; ones with windows come to the front.
+            rows = ChromeData.ListAll();
             List<ProfileEntry> members = Projects.Members(project, rows);
             int shown = 0;
             foreach (ProfileEntry profile in members)
             {
+                if (reopened.Contains(profile.Key)) { shown++; continue; }
                 List<IntPtr> windows = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile));
                 if (windows.Count == 0) { try { ChromeLive.Launch(ChromeExe, profile); } catch { } }
                 foreach (IntPtr window in windows) Taskbar.BringToFront(window);
                 shown++;
             }
+            if (said != null) return said;
             return shown == 0 ? "\"" + project.Name + "\" has no profiles yet." : "\"" + project.Name + "\" is open.";
+        }
+
+        // Closes a profile's Chrome windows and nothing else: it stays in
+        // Chrome, ready to open again with its tabs.
+        internal string CloseWindows(string key)
+        {
+            rows = ChromeData.ListAll();
+            ProfileEntry profile = rows.Find(delegate (ProfileEntry p) { return p.Key == key; });
+            if (profile == null) return "That profile is gone.";
+            List<IntPtr> windows = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile));
+            if (windows.Count == 0) return "\"" + profile.Name + "\" has no window open.";
+            foreach (IntPtr window in windows) Taskbar.CloseWindow(window);
+            return "\"" + profile.Name + "\" is closed.";
         }
 
         internal string NewSection()

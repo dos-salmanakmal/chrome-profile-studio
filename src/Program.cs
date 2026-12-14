@@ -373,6 +373,7 @@ namespace ChromeProfileStudio
             catch { }
             // Gives each open profile window its picture on the taskbar.
             Taskbar.StartWatching();
+            Taskbar.OpenChanged += delegate { UiInvoke("profilesChanged"); };
             // Writes changes made while Chrome was open once Chrome exits, and
             // swaps a parked profile back in if Chrome rebuilds it blank.
             ChromeLive.Changed += delegate(string line)
@@ -866,6 +867,8 @@ private static bool CleanupOwnedInstallPolicy()
         public string reopenMembers(string id, string ids) { return Guarded(delegate { return owner.Panel.ReopenMembers(id, ids); }); }
         public string closeMember(string id, string key) { return Guarded(delegate { return owner.Panel.CloseMember(id, key); }); }
         public string closeSection(string id) { return Guarded(delegate { return owner.Panel.CloseSection(id); }); }
+        public string openProject(string id) { return Guarded(delegate { return owner.Panel.OpenProjectQuietly(id); }); }
+        public string closeWindows(string key) { return Guarded(delegate { return owner.Panel.CloseWindows(key); }); }
         public string renameSection(string id) { return Guarded(delegate { return owner.Panel.RenameSection(id); }); }
         public string ungroupSection(string id) { return Guarded(delegate { return owner.Panel.UngroupSection(id); }); }
         public string deleteSection(string id) { return Guarded(delegate { return owner.Panel.DeleteSection(id); }); }

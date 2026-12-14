@@ -126,6 +126,7 @@ namespace ChromeProfileStudio
             // that comes back with its picture must still be noticed.
 
             var seen = new HashSet<IntPtr>();
+            var open = new HashSet<string>(StringComparer.Ordinal);
             bool newcomer = false;
             EnumWindows(delegate (IntPtr hwnd, IntPtr unused)
             {
@@ -137,6 +138,7 @@ namespace ChromeProfileStudio
 
                 string appId = ReadAppId(null, hwnd);
                 if (appId == null) return true;
+                open.Add(appId);
                 Wearing wear;
                 if (!byAppId.TryGetValue(appId, out wear))
                 {
@@ -166,6 +168,18 @@ namespace ChromeProfileStudio
             foreach (IntPtr gone in new List<IntPtr>(dressed.Keys))
                 if (!seen.Contains(gone)) dressed.Remove(gone);
 
+            // A profile window opened or closed: the page's Open and Close
+            // buttons follow it.
+            var ids = new List<string>(open); ids.Sort(StringComparer.Ordinal);
+            string now = String.Join("|", ids.ToArray());
+            if (now != openSeen)
+            {
+                bool first = openSeen == null;
+                openSeen = now;
+                Action handler = OpenChanged;
+                if (!first && handler != null) { try { handler(); } catch { } }
+            }
+
             // Rebuilt and swept again at once. A window ID found
             // without a picture is remembered, so a profile that has none
             // (the plain Chrome one) does not keep the map rebuilding.
@@ -173,6 +187,28 @@ namespace ChromeProfileStudio
         }
 
         private static readonly HashSet<string> metWithout = new HashSet<string>(StringComparer.Ordinal);
+        private static string openSeen;
+
+        // Raised on the UI thread when a profile window opens or closes.
+        public static event Action OpenChanged;
+
+        // The window IDs of every profile that has a Chrome window now.
+        public static HashSet<string> OpenAppIds()
+        {
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            EnumWindows(delegate (IntPtr hwnd, IntPtr unused)
+            {
+                if (!IsWindowVisible(hwnd)) return true;
+                var cls = new StringBuilder(64);
+                GetClassName(hwnd, cls, cls.Capacity);
+                if (cls.ToString() != "Chrome_WidgetWin_1") return true;
+                if (GetWindow(hwnd, GW_OWNER) != IntPtr.Zero) return true;
+                string appId = ReadAppId(null, hwnd);
+                if (appId != null) found.Add(appId);
+                return true;
+            }, IntPtr.Zero);
+            return found;
+        }
 
         private static void BuildMap()
         {
