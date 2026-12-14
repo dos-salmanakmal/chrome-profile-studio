@@ -663,6 +663,12 @@ body.dark input[type=checkbox]:checked::-ms-check{border-color:#ECEDF1;backgroun
 .hacts .iconbtn.danger:hover{background:#FDEBEF;border-color:#F6C9D4;color:#E11D48}
 .hacts .iconbtn svg{width:15px;height:15px}
 body.dark .hacts .iconbtn{background:#2A2D34;border-color:#34373F;color:#E8EAF0}
+
+.gnode{padding:0 10px 0 8px;border-radius:12px}
+.gnode.on{padding:0 9px 0 7px}
+.gnode .swatch{width:22px;height:22px;flex:0 0 22px;margin-right:8px;font-size:10px}
+.gnode b{font-size:17px;margin-right:8px}
+.gn{font-size:12px}
 </style>
 </head>
 <body>
@@ -1294,10 +1300,14 @@ function paintMap(force){
   // The card keeps one size; the map itself is a canvas of any height,
   // one profile under another, that you zoom and move around in it.
   var W=st.offsetWidth||1000; mapW=W;
-  var LX=104, GX=230, GW=280, PW=236, gapX=70, PX=GX+GW+gapX, STEP=32, GSTEP=62;
-  var H=Math.max(300, n*STEP+40, g.length*GSTEP+30), WW=PX+PW+24;
-  var gy=[], h='', svg='', gh=50;
-  st.style.height='300px';
+  // Sized for the biggest group, not the one pointed at, so nothing moves
+  // or rescales while you go from project to project. Ten profiles fit at
+  // full size; more make the whole map a little smaller.
+  var LX=104, GX=226, GW=230, PW=236, gapX=70, PX=GX+GW+gapX, STEP=32, GSTEP=50, SH=370, most=0;
+  for(i=0;i<g.length;i++){most=Math.max(most,g[i].people.length)}
+  var H=Math.max(SH-10, most*STEP+40, g.length*GSTEP+30), WW=PX+PW+24;
+  var gy=[], h='', svg='', gh=40;
+  st.style.height=SH+'px';
   // Chrome and the branch to every group.
   for(i=0;i<g.length;i++){gy.push(Math.round(H/2+(i-(g.length-1)/2)*GSTEP))}
   for(i=0;i<g.length;i++){
@@ -1328,7 +1338,7 @@ function paintMap(force){
   h+='<div class="lnode" style="left:'+(LX-72)+'px;top:'+(H/2-72)+'px"><svg viewBox="-80 -80 160 160" width="144" height="144" xmlns="http://www.w3.org/2000/svg">'+
      '<circle class="halo" r="78" fill="#FFFFFF" opacity=".7"/><circle class="halo" r="72" fill="none" stroke="#E3E6EC" stroke-width="1"/>'+chromeLogo(58)+'</svg>'+
      '<div class="lcount"><b>'+total+'</b> profiles</div></div>';
-  mapSize={w:WW,h:H,sw:W,sh:300};
+  mapSize={w:WW,h:H,sw:W,sh:SH};
   st.innerHTML='<div class="mapworld" id="mapWorld" style="width:'+WW+'px;height:'+H+'px">'+
     '<svg class="maplines" width="'+WW+'" height="'+H+'" xmlns="http://www.w3.org/2000/svg">'+svg+'</svg>'+h+'</div>'+
     '<div class="mapctl" onmousedown="stop()"><button title="Zoom out" onclick="mapZoom(1/1.25)">&minus;</button><span id="mapPct"></span>'+
