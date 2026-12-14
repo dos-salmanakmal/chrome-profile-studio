@@ -483,13 +483,8 @@ namespace ChromeProfileStudio
                 File.Copy(iconPath, iconBackup);
             else if (!File.Exists(iconPath) && !File.Exists(iconBackup) && !File.Exists(noOriginal))
                 File.WriteAllText(noOriginal, "");
-            if (!String.IsNullOrEmpty(chromeExe) && File.Exists(chromeExe))
-            {
-                BuildBadgedIcon(chromeExe, imagePath, iconPath);
-                Shell.NotifyIconChanged(iconPath);
-            }
-
-            // The running window's taskbar button; see Taskbar.
+            // The running window's taskbar button, and Google Profile.ico,
+            // which Chrome points that button at; see Taskbar.
             try { Taskbar.Apply(profile, imagePath, true); } catch { }
 
             note.PicturePath = imagePath;

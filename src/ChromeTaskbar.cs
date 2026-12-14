@@ -8,7 +8,14 @@ using System.Text;
 namespace ChromeProfileStudio
 {
     // ------------------------------------------------------------- taskbar --
-    // A running Chrome window's taskbar button shows the window's own icon,
+    // Chrome now also points each profile window's taskbar button at the
+    // profile's Google Profile.ico (its relaunch icon), and Windows then draws
+    // that file rather than the window's icon. Measured on this PC, Dec 2026:
+    // an icon sent to the window no longer shows, but the picture written
+    // into Google Profile.ico does, at once. So that file holds the plain
+    // picture too, and is put back whenever Chrome rewrites it.
+    //
+    // Earlier: a running Chrome window's taskbar button showed the window's own icon,
     // which Chrome always sets to its logo; the profile shows only as Chrome's
     // small corner badge, drawn from Chrome's built-in art and never from the
     // picture this app put in the Avatars folder. Google Profile.ico is used
@@ -31,7 +38,44 @@ namespace ChromeProfileStudio
             if (!force && File.Exists(iconPath)) return;
             using (Bitmap square = Pictures.LoadSquare(picturePath, 256))
                 IcoWriter.Save(square, iconPath);
+            SyncChromeIcon(profile.FolderPath, iconPath);
             Forget();
+        }
+
+        // Google Profile.ico gets the same picture; Chrome rewrites it now and
+        // then (with its logo and a small badge), so it is checked again on
+        // every look at the windows and put back when it differs.
+        private static readonly Dictionary<string, DateTime> chromeIconSeen =
+            new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        private static void SyncChromeIcon(string folder, string iconPath)
+        {
+            try
+            {
+                string chromeIco = Path.Combine(folder, "Google Profile.ico");
+                DateTime ours = File.GetLastWriteTimeUtc(iconPath);
+                DateTime theirs = File.Exists(chromeIco) ? File.GetLastWriteTimeUtc(chromeIco) : DateTime.MinValue;
+                DateTime seen;
+                if (chromeIconSeen.TryGetValue(chromeIco, out seen) && seen == theirs && theirs >= ours) return;
+                bool same = theirs != DateTime.MinValue && SameBytes(iconPath, chromeIco);
+                if (!same)
+                {
+                    File.Copy(iconPath, chromeIco, true);
+                    Shell.NotifyIconChanged(chromeIco);
+                    theirs = File.GetLastWriteTimeUtc(chromeIco);
+                }
+                chromeIconSeen[chromeIco] = theirs;
+            }
+            catch { }
+        }
+
+        private static bool SameBytes(string a, string b)
+        {
+            var fa = new FileInfo(a); var fb = new FileInfo(b);
+            if (fa.Length != fb.Length) return false;
+            byte[] x = File.ReadAllBytes(a), y = File.ReadAllBytes(b);
+            for (int i = 0; i < x.Length; i++) if (x[i] != y[i]) return false;
+            return true;
         }
 
         public static void Remove(ProfileEntry profile)
@@ -158,6 +202,9 @@ namespace ChromeProfileStudio
                 IntPtr done;
                 if (current == wear.Big.Handle && dressed.TryGetValue(hwnd, out done) && done == wear.Big.Handle) return true;
 
+                // A window just opened: Chrome may have rewritten the icon
+                // file its taskbar button reads, so check it at once.
+                if (!dressed.ContainsKey(hwnd)) SyncChromeIcon(Path.GetDirectoryName(wear.IconPath), wear.IconPath);
                 IntPtr ignored;
                 SendMessageTimeout(hwnd, WM_SETICON, (IntPtr)ICON_BIG, wear.Big.Handle, SMTO_ABORTIFHUNG, 200, out ignored);
                 SendMessageTimeout(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, wear.Small.Handle, SMTO_ABORTIFHUNG, 200, out ignored);
@@ -218,6 +265,7 @@ namespace ChromeProfileStudio
             {
                 string iconPath = Path.Combine(profile.FolderPath, IconFile);
                 if (!File.Exists(iconPath)) continue;
+                SyncChromeIcon(profile.FolderPath, iconPath);
                 string appId = AppIdFor(profile);
                 DateTime written = File.GetLastWriteTimeUtc(iconPath);
 
