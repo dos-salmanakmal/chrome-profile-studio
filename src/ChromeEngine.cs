@@ -496,11 +496,33 @@ namespace ChromeProfileStudio
             return candidates.FirstOrDefault(File.Exists) ?? "";
         }
 
-        // A website as a new tab in the profile's open window.
+        // What was typed as a website, as a full address: "app.example.com"
+        // gets its https://, and nothing in it can end Chrome's argument.
+        public static string FullAddress(string typed)
+        {
+            string site = (typed ?? "").Trim().Replace("\"", "%22").Replace(" ", "%20");
+            if (site.Length == 0) return "";
+            if (site.IndexOf("://", StringComparison.Ordinal) > 0 ||
+                site.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return site;
+            bool local = site.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) || site.StartsWith("127.0.0.1", StringComparison.Ordinal);
+            return (local ? "http://" : "https://") + site;
+        }
+
+        // The websites a new profile opens the first time, and only then: the
+        // one every new profile gets, and its own. Split by a space.
+        public static string FirstWebsites(string shared, string own)
+        {
+            shared = FullAddress(shared);
+            own = FullAddress(own);
+            if (shared.Length == 0 || String.Equals(shared, own, StringComparison.OrdinalIgnoreCase)) return own;
+            return own.Length == 0 ? shared : shared + " " + own;
+        }
+
+        // Websites as new tabs in the profile's open window.
         public static Process OpenTab(string chromeExe, ProfileEntry profile, string website)
         {
             var psi = new ProcessStartInfo(chromeExe,
-                "--user-data-dir=\"" + profile.UserDataDir + "\" --profile-directory=\"" + profile.ProfileDir + "\" \"" + website + "\"");
+                "--user-data-dir=\"" + profile.UserDataDir + "\" --profile-directory=\"" + profile.ProfileDir + "\" \"" + website.Replace(" ", "\" \"") + "\"");
             psi.UseShellExecute = false;
             return Process.Start(psi);
         }
@@ -520,7 +542,7 @@ namespace ChromeProfileStudio
             builder.Append("--no-first-run --no-default-browser-check ");
             if (exposeWebPage) builder.Append("--force-renderer-accessibility ");
             builder.Append("--new-window");
-            if (!String.IsNullOrEmpty(website)) builder.Append(" \"").Append(website).Append("\"");
+            if (!String.IsNullOrEmpty(website)) builder.Append(" \"").Append(website.Replace(" ", "\" \"")).Append("\"");
             var psi = new ProcessStartInfo(chromeExe, builder.ToString());
             psi.UseShellExecute = false;
             return Process.Start(psi);

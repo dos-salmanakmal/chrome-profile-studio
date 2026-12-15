@@ -620,7 +620,7 @@ namespace ChromeProfileStudio
             {
                 string line = rawLine.Trim();
                 if (line.Length == 0) continue;
-                string name = line, lineSite = website;
+                string name = line, lineSite = "";
                 int bar = line.IndexOf('|');
                 if (bar > 0)
                 {
@@ -676,6 +676,7 @@ namespace ChromeProfileStudio
             if (!ChromeControl.EnsureClosed(this, "creating profiles")) { SetStatus("Creation cancelled; Chrome stayed open."); return; }
 
             var created = new System.Collections.Generic.List<ProfileEntry>();
+            var firstSites = new System.Collections.Generic.Dictionary<string, string>();
             int errors = 0, installed = 0;
             batchRunning = true;
             PersistSettings();
@@ -693,10 +694,11 @@ namespace ChromeProfileStudio
                         string shown = Projects.NameIn(batchProject, name);
                         ProfileEntry made = ChromeData.CreateProfile(shown, slot, continueWhereLeftOff);
                         existing.Add(made);
-                        string site = website;
-                        if (perLineWebsites != null && perLineWebsites.ContainsKey(name)) site = perLineWebsites[name];
+                        string own = "";
+                        if (perLineWebsites != null && perLineWebsites.ContainsKey(name)) own = perLineWebsites[name];
+                        firstSites[made.Key] = ChromeData.FirstWebsites(website, own);
                         ProfileNote note = AppRecord.For(made.Key);
-                        note.Website = (site ?? "").Trim();
+                        note.Website = ChromeData.FullAddress(String.IsNullOrEmpty(own) ? website : own);
                         if (batchProject != null) { note.BaseName = name; note.Project = batchProject.Id; }
                         AppRecord.Save();
                         created.Add(made);
@@ -706,7 +708,7 @@ namespace ChromeProfileStudio
                             try
                             {
                                 string icon = Path.Combine(made.FolderPath, "Google Profile.ico");
-                                Shell.CreateShortcut("Chrome Profile " + shown, chromePath.Text, made, site, icon);
+                                Shell.CreateShortcut("Chrome Profile " + shown, chromePath.Text, made, "", icon);
                                 AddActivity(shown + "   DESKTOP SHORTCUT");
                             }
                             catch (Exception shortcutError) { AddActivity(name + "   SHORTCUT ERROR - " + shortcutError.Message); }
@@ -715,10 +717,11 @@ namespace ChromeProfileStudio
                     catch (Exception error) { AddActivity(name + "   ERROR - " + error.Message); errors++; }
                 }
 
-                // Open each new profile once, at its website, so it is ready to sign in to.
+                // Open each new profile once, at its websites, so it is ready to
+                // sign in to. Opening it later never brings them up again.
                 foreach (ProfileEntry made in created)
                 {
-                    string site = installExtension ? store : AppRecord.For(made.Key).Website;
+                    string site = installExtension ? store : firstSites[made.Key];
                     try { ChromeData.Launch(chromePath.Text, made, site, installExtension); Thread.Sleep(900); }
                     catch (Exception error) { AddActivity(made.Name + "   OPEN ERROR - " + error.Message); }
                 }
@@ -743,7 +746,7 @@ namespace ChromeProfileStudio
                     // comes now, as a tab beside it.
                     foreach (ProfileEntry made in created)
                     {
-                        string site = AppRecord.For(made.Key).Website;
+                        string site = firstSites[made.Key];
                         if (String.IsNullOrEmpty(site)) continue;
                         try { ChromeData.OpenTab(chromePath.Text, made, site); Thread.Sleep(400); }
                         catch (Exception error) { AddActivity(made.Name + "   OPEN ERROR - " + error.Message); }

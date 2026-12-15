@@ -782,9 +782,9 @@ select.fld::-ms-expand{border:0;background:transparent;color:#7A7E89}
           <textarea id="profileNames" class="fld" spellcheck="false" oninput="updateCount()" placeholder="Super Admin&#10;Admin&#10;Account Owner&#10;Supervisor"></textarea>
         </div>
         <div class="group">
-          <label class="lbl" for="batchWebsite">Website every new profile opens</label>
+          <label class="lbl" for="batchWebsite">Website for all new profiles</label>
           <input id="batchWebsite" class="fld" type="text" placeholder="https://app.example.com"/>
-          <p class="hint">Leave empty for a blank tab. Give one profile its own address with <code>Admin | https://admin.example.com</code></p>
+          <p class="hint">Opens once, the first time each profile opens. To add one just for a profile, write <code>Admin | https://admin.example.com</code>. That profile opens both.</p>
         </div>
         <div class="group">
           <label class="lbl" for="batchProject">Put them in a project</label>
@@ -1021,7 +1021,7 @@ function elbow(colour,last){
 // Close when it has one. Inside a project Close parks it, as before; a
 // single profile just has its windows closed.
 function toggleBtn(p,i,sectIndex,cls){
-  if(!p.running){return '<button class="textbtn go'+cls+'" title="Open this profile at its website" onclick="stop();act('+i+',\'openProfile\')">Open</button>'}
+  if(!p.running){return '<button class="textbtn go'+cls+'" title="Open this profile" onclick="stop();act('+i+',\'openProfile\')">Open</button>'}
   return '<button class="textbtn'+cls+'" title="Close its Chrome windows; its tabs come back when it opens again" onclick="stop();act('+i+',\'closeWindows\')">Close</button>';
 }
 // Park takes a profile out of Chrome with everything it holds; it waits in

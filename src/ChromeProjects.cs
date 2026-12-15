@@ -445,7 +445,7 @@ namespace ChromeProfileStudio
                     {
                         ProfileEntry fresh = ChromeData.Find(made.Key) ?? made;
                         string icon = Path.Combine(fresh.FolderPath, "Google Profile.ico");
-                        Shell.CreateShortcut("Chrome Profile " + name, chromeExe, fresh, entry.Website, icon);
+                        Shell.CreateShortcut("Chrome Profile " + name, chromeExe, fresh, "", icon);
                     }
                     catch { }
                 }

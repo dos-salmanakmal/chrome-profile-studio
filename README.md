@@ -39,7 +39,7 @@ for profiles in a project. A project bar has **Open / Close project** and
 ![Add profiles](docs/screenshots/add.png)
 
 Type names, one per line, and one website for all of them (`Admin | https://…`
-gives one line its own). Pick a project to create them straight into it, and
+adds one just for that profile). They open once, the first time. Pick a project to create them straight into it, and
 optionally add an extension and desktop shortcuts.
 
 ## Good to know

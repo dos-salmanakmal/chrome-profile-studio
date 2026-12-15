@@ -339,7 +339,7 @@ namespace ChromeProfileStudio
             if (!ChromeReady()) return "";
             try
             {
-                ChromeData.Launch(ChromeExe, profile, AppRecord.For(profile.Key).Website);
+                ChromeLive.Launch(ChromeExe, profile);   // its website opened once, when it was made
                 return "Opened " + profile.Name + ".";
             }
             catch (Exception error) { return Fail("open " + profile.Name, error); }
@@ -355,7 +355,7 @@ namespace ChromeProfileStudio
             {
                 try
                 {
-                    ChromeData.Launch(ChromeExe, profile, AppRecord.For(profile.Key).Website);
+                    ChromeLive.Launch(ChromeExe, profile);   // its website opened once, when it was made
                     opened++;
                     Thread.Sleep(350);
                 }
@@ -435,7 +435,7 @@ namespace ChromeProfileStudio
                 try
                 {
                     Shell.CreateShortcut("Chrome Profile " + profile.Name, ChromeExe, profile,
-                        AppRecord.For(profile.Key).Website, Path.Combine(profile.FolderPath, "Google Profile.ico"));
+                        "", Path.Combine(profile.FolderPath, "Google Profile.ico"));
                 }
                 catch { }
             }
