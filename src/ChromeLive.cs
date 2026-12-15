@@ -20,7 +20,11 @@ namespace ChromeProfileStudio
     //     are written the moment Chrome exits;
     //   - a profile moved out while Chrome runs stays in Chrome's menu, and
     //     opening it from there makes Chrome build a blank one in its place.
-    //     The watcher spots that and puts the real profile back.
+    //     The watcher spots that and puts the real profile back;
+    //   - so the old entry is taken out of the menu by Chrome itself: a
+    //     stand-in profile marked temporary is opened in the empty folder and
+    //     closed, and Chrome deletes a temporary profile, entry and all, when
+    //     its last window closes (measured 15 Dec 2026, see DropEntry).
     internal static class ChromeLive
     {
         // ---------------------------------------------- is the main Chrome on --
@@ -208,6 +212,10 @@ namespace ChromeProfileStudio
             // Set when the profile was moved to a new folder while Chrome
             // ran (rename or new picture): Chrome's old menu entry leads here.
             public string MovedTo = "";
+            // Chrome has taken the entry out of its menu. Kept until Chrome
+            // exits all the same: until then Chrome will not open a new
+            // profile in this folder name, so it must not be handed out.
+            public bool Dropped;
         }
 
         private static string pathOverride;
@@ -244,6 +252,7 @@ namespace ChromeProfileStudio
                         item.Avatar = Jsn.Int(values, "avatar", -1);
                         item.ArchiveId = Jsn.Str(values, "archive") ?? "";
                         item.MovedTo = Jsn.Str(values, "moved") ?? "";
+                        item.Dropped = Jsn.Int(values, "dropped", 0) == 1;
                         queue[pair.Key] = item;
                     }
                 }
@@ -266,6 +275,7 @@ namespace ChromeProfileStudio
                     values["avatar"] = pair.Value.Avatar;
                     values["archive"] = pair.Value.ArchiveId ?? "";
                     if (!String.IsNullOrEmpty(pair.Value.MovedTo)) values["moved"] = pair.Value.MovedTo;
+                    if (pair.Value.Dropped) values["dropped"] = 1;
                     profiles[pair.Key] = values;
                 }
                 var root = new Dictionary<string, object>();
@@ -289,7 +299,8 @@ namespace ChromeProfileStudio
         public static void QueueRemove(string dir)
         {
             Pending item = Slot(dir);
-            item.Remove = true; item.Add = false; item.Name = null; item.Avatar = -1; item.MovedTo = "";
+            item.Remove = true; item.Add = false; item.Name = null; item.Avatar = -1; item.MovedTo = ""; item.Dropped = false;
+            dropTries.Remove(dir);
             SaveQueue();
         }
 
@@ -306,14 +317,14 @@ namespace ChromeProfileStudio
         public static void QueueAdd(string dir, string name, int avatar)
         {
             Pending item = Slot(dir);
-            item.Remove = false; item.Add = true; item.Name = name; item.Avatar = avatar; item.ArchiveId = ""; item.MovedTo = "";
+            item.Remove = false; item.Add = true; item.Name = name; item.Avatar = avatar; item.ArchiveId = ""; item.MovedTo = ""; item.Dropped = false;
             SaveQueue();
         }
 
         public static void QueueSet(string dir, string name, int avatar)
         {
             Pending item = Slot(dir);
-            item.Remove = false;
+            item.Remove = false; item.Dropped = false;
             if (name != null) item.Name = name;
             if (avatar >= 0) item.Avatar = avatar;
             SaveQueue();
@@ -322,7 +333,7 @@ namespace ChromeProfileStudio
         public static bool IsRemoved(string dir)
         {
             Pending item;
-            return Queue().TryGetValue(dir, out item) && item.Remove;
+            return Queue().TryGetValue(dir, out item) && item.Remove && !item.Dropped;
         }
 
         public static bool IsQueued(string dir) { return Queue().ContainsKey(dir); }
@@ -372,6 +383,7 @@ namespace ChromeProfileStudio
                 string dir = pair.Key;
                 Pending item = pair.Value;
                 string folder = Path.Combine(root, dir);
+                if (item.Dropped) continue;      // Chrome did this one itself
                 if (item.Remove)
                 {
                     cache.Remove(dir);
@@ -491,7 +503,7 @@ namespace ChromeProfileStudio
 
             QueueAdd(newDir, profile.Name, profile.AvatarIndex);
             Pending old = Slot(profile.ProfileDir);
-            old.Remove = true; old.Add = false; old.Name = null; old.Avatar = -1; old.ArchiveId = ""; old.MovedTo = newDir;
+            old.Remove = true; old.Add = false; old.Name = null; old.Avatar = -1; old.ArchiveId = ""; old.MovedTo = newDir; old.Dropped = false;
             SaveQueue();
 
             // Everything the app knows about it follows it to the new folder,
@@ -557,9 +569,16 @@ namespace ChromeProfileStudio
                 }
                 foreach (var pair in new List<KeyValuePair<string, Pending>>(Queue()))
                 {
-                    if (!pair.Value.Remove) continue;
+                    if (!pair.Value.Remove || pair.Value.Dropped) continue;
                     string folder = Path.Combine(ChromeData.UserDataRoot, pair.Key);
-                    if (!Directory.Exists(folder)) continue;
+                    // A stand-in left by a run that was cut short is not a
+                    // profile someone opened: clear it and start over.
+                    if (File.Exists(Path.Combine(folder, StandInMark)))
+                    {
+                        if (!FolderFree(folder)) continue;
+                        try { Directory.Delete(folder, true); } catch { continue; }
+                    }
+                    if (!Directory.Exists(folder)) { DropEntry(pair.Key); continue; }
                     DateTime last;
                     if (lastTry.TryGetValue(pair.Key, out last) && (DateTime.UtcNow - last).TotalSeconds < 10) continue;
                     lastTry[pair.Key] = DateTime.UtcNow;
@@ -571,6 +590,60 @@ namespace ChromeProfileStudio
             }
             catch { }
             finally { busy = false; }
+        }
+
+        // Takes a parked or moved profile out of Chrome's menu while Chrome
+        // runs. The profile's own data has already left this folder: what is
+        // opened here is an empty stand-in, and Chrome deletes only that.
+        private const string StandInMark = "Profile Studio stand-in.txt";
+        private static readonly Dictionary<string, int> dropTries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        private static void DropEntry(string dir)
+        {
+            if (String.IsNullOrEmpty(chromeExe) || !File.Exists(chromeExe)) return;
+            // Chrome on its way out is left alone; Apply does the rest then.
+            if (Taskbar.WindowsOfProcesses(MainChromePids()).Count == 0) return;
+            int tries;
+            dropTries.TryGetValue(dir, out tries);
+            if (tries >= 3) return;
+            dropTries[dir] = tries + 1;
+
+            var standIn = new ProfileEntry();
+            standIn.UserDataDir = ChromeData.UserDataRoot;
+            standIn.ProfileDir = dir;
+            string folder = standIn.FolderPath;
+            string appId = Taskbar.AppIdFor(standIn);
+
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, StandInMark), "Made by Chrome Profile Studio to clear an old entry from Chrome's menu.");
+            var profile = new Dictionary<string, object>();
+            profile["ephemeral_mode"] = true;
+            var root = new Dictionary<string, object>();
+            root["profile"] = profile;
+            Jsn.Write(Path.Combine(folder, "Preferences"), root);
+
+            var psi = new ProcessStartInfo(chromeExe, "--user-data-dir=\"" + standIn.UserDataDir + "\" --profile-directory=\"" + dir +
+                "\" --no-first-run --no-default-browser-check about:blank");
+            psi.UseShellExecute = false;
+            try { Process.Start(psi); } catch { }
+
+            // Its window is hidden and closed the moment it shows.
+            var closed = new HashSet<IntPtr>();
+            DateTime deadline = DateTime.UtcNow.AddSeconds(20);
+            while (Directory.Exists(folder) && DateTime.UtcNow < deadline)
+            {
+                foreach (IntPtr window in Taskbar.WindowsWithAppId(appId))
+                    if (closed.Add(window)) { Taskbar.HideWindow(window); Taskbar.CloseWindow(window); }
+                Application.DoEvents();
+                Thread.Sleep(closed.Count == 0 ? 15 : 100);
+            }
+            if (Directory.Exists(folder)) return;      // the next look clears it and tries again
+
+            Pending item;
+            if (!Queue().TryGetValue(dir, out item) || !item.Remove) return;
+            item.Dropped = true;
+            SaveQueue();
+            Taskbar.BadgesRedrawn();
         }
 
         private static void Raise(string line)

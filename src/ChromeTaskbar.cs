@@ -465,6 +465,11 @@ namespace ChromeProfileStudio
         // The same as clicking the window's X: Chrome saves its tabs first.
         public static void CloseWindow(IntPtr hwnd) { PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
 
+        public static void HideWindow(IntPtr hwnd) { ShowWindow(hwnd, 0); }
+
+        // Chrome's list of profiles changed, so its badges are back on.
+        public static void BadgesRedrawn() { badgesBack = true; }
+
         // Brings a window up from the taskbar, restoring it if minimised.
         public static void BringToFront(IntPtr hwnd)
         {
