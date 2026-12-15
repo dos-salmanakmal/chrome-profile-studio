@@ -383,7 +383,12 @@ namespace ChromeProfileStudio
                 string dir = pair.Key;
                 Pending item = pair.Value;
                 string folder = Path.Combine(root, dir);
-                if (item.Dropped) continue;      // Chrome did this one itself
+                if (item.Dropped)
+                {
+                    // Chrome did this one itself; only the stand-in may be left.
+                    if (IsStandIn(folder)) { try { Directory.Delete(folder, true); } catch { } }
+                    continue;
+                }
                 if (item.Remove)
                 {
                     cache.Remove(dir);
@@ -571,9 +576,10 @@ namespace ChromeProfileStudio
                 {
                     if (!pair.Value.Remove || pair.Value.Dropped) continue;
                     string folder = Path.Combine(ChromeData.UserDataRoot, pair.Key);
+                    if (IsStandIn(folder) && !ChromeLists(pair.Key)) { MarkDropped(pair.Key); continue; }
                     // A stand-in left by a run that was cut short is not a
                     // profile someone opened: clear it and start over.
-                    if (File.Exists(Path.Combine(folder, StandInMark)))
+                    if (IsStandIn(folder))
                     {
                         if (!FolderFree(folder)) continue;
                         try { Directory.Delete(folder, true); } catch { continue; }
@@ -597,6 +603,24 @@ namespace ChromeProfileStudio
         // opened here is an empty stand-in, and Chrome deletes only that.
         private const string StandInMark = "Profile Studio stand-in.txt";
         private static readonly Dictionary<string, int> dropTries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        private static bool IsStandIn(string folder) { return File.Exists(Path.Combine(folder, StandInMark)); }
+
+        // Chrome's own list as last written to disk, a few seconds behind.
+        private static bool ChromeLists(string dir)
+        {
+            try { return Jsn.Path(Jsn.Read(Path.Combine(ChromeData.UserDataRoot, "Local State")), "profile", "info_cache").ContainsKey(dir); }
+            catch { return true; }
+        }
+
+        private static void MarkDropped(string dir)
+        {
+            Pending item;
+            if (!Queue().TryGetValue(dir, out item) || !item.Remove) return;
+            item.Dropped = true;
+            SaveQueue();
+            Taskbar.BadgesRedrawn();
+        }
 
         private static void DropEntry(string dir)
         {
@@ -630,20 +654,24 @@ namespace ChromeProfileStudio
             // Its window is hidden and closed the moment it shows.
             var closed = new HashSet<IntPtr>();
             DateTime deadline = DateTime.UtcNow.AddSeconds(20);
+            DateTime nextLook = DateTime.MinValue;
             while (Directory.Exists(folder) && DateTime.UtcNow < deadline)
             {
+                // An extension Chrome is still adding can keep the stand-in's
+                // folder busy until Chrome exits. Off the list is what counts;
+                // the folder is cleared away then.
+                if (closed.Count > 0 && DateTime.UtcNow >= nextLook)
+                {
+                    if (!ChromeLists(dir)) break;
+                    nextLook = DateTime.UtcNow.AddSeconds(1);
+                }
                 foreach (IntPtr window in Taskbar.WindowsWithAppId(appId))
                     if (closed.Add(window)) { Taskbar.HideWindow(window); Taskbar.CloseWindow(window); }
                 Application.DoEvents();
                 Thread.Sleep(closed.Count == 0 ? 15 : 100);
             }
-            if (Directory.Exists(folder)) return;      // the next look clears it and tries again
-
-            Pending item;
-            if (!Queue().TryGetValue(dir, out item) || !item.Remove) return;
-            item.Dropped = true;
-            SaveQueue();
-            Taskbar.BadgesRedrawn();
+            if (Directory.Exists(folder) && ChromeLists(dir)) return;      // the next look clears it and tries again
+            MarkDropped(dir);
         }
 
         private static void Raise(string line)
