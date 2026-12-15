@@ -1122,12 +1122,12 @@ var dragging='';
 // The name box is only for typing a name: its row cannot be dragged while it
 // is in use, and a dragged row dropped on any box leaves nothing in it.
 function holdRow(box,on){var r=box.parentNode.parentNode;if(r){r.draggable=!on}}
-function keepOutOfBoxes(){
-  var e=window.event; if(!dragging||!e){return}
+function keepOutOfBoxes(ev){
+  var e=ev||window.event; if(!dragging||!e){return}
   var t=e.target||e.srcElement;
   if(t&&/^(INPUT|TEXTAREA)$/.test(t.tagName)){if(e.preventDefault){e.preventDefault()}e.returnValue=false;try{e.dataTransfer.dropEffect='none'}catch(x){}}
 }
-document.ondragenter=keepOutOfBoxes; document.ondragover=keepOutOfBoxes; document.ondrop=keepOutOfBoxes;
+document.addEventListener('dragenter',keepOutOfBoxes,true);document.addEventListener('dragover',keepOutOfBoxes,true);document.addEventListener('drop',keepOutOfBoxes,true);
 function dragStart(what,inProject){
   dragging=what;
   try{window.event.dataTransfer.setData('Text',what);window.event.dataTransfer.effectAllowed='move'}catch(e){}
