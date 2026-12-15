@@ -160,6 +160,60 @@ namespace ChromeProfileStudio
             return DisplayName(project.Tag, baseName, project.Format);
         }
 
+        // What a row dropped into its own name box used to leave behind: the
+        // row's drag text, "p:c:\...\user data|profile 2", sometimes nested.
+        private static readonly System.Text.RegularExpressions.Regex DragText =
+            new System.Text.RegularExpressions.Regex(@"p:[a-z]:\\(?:(?!p:[a-z]:\\)[^|])*\|(?:default|profile \d+)",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        // The plain name inside a shown one: "Admin (Cleaning) (Cleaning)" is
+        // "Admin". The tag is added back by NameIn, so a name that already
+        // carries it must lose it first or it is doubled.
+        public static string CleanBase(Project project, string name)
+        {
+            string was = name ?? "", now = was;
+            string before;
+            do { before = now; now = DragText.Replace(now, ""); } while (now != before);
+            now = now.Trim();
+            if (project != null && !String.IsNullOrEmpty(project.Tag) && project.Format != Project.FormatPlain)
+            {
+                string end = " (" + project.Tag + ")", comma = project.Tag + ", ", dash = project.Tag + " - ";
+                do
+                {
+                    before = now;
+                    if (now.EndsWith(end, StringComparison.CurrentCultureIgnoreCase)) now = now.Substring(0, now.Length - end.Length).Trim();
+                    if (now.StartsWith(comma, StringComparison.CurrentCultureIgnoreCase)) now = now.Substring(comma.Length).Trim();
+                    if (now.StartsWith(dash, StringComparison.CurrentCultureIgnoreCase)) now = now.Substring(dash.Length).Trim();
+                } while (now != before);
+            }
+            return now.Length == 0 ? was : now;
+        }
+
+        // Puts right names damaged by earlier versions: doubled tags and drag
+        // text. A name that is already as it should be is not touched.
+        public static int RepairNames()
+        {
+            int repaired = 0;
+            foreach (ProfileEntry profile in ChromeData.ListAll())
+            {
+                try
+                {
+                    ProfileNote note = AppRecord.For(profile.Key);
+                    Project project = ById(note.Project);
+                    string plain = CleanBase(project, profile.Name), full = NameIn(project, plain);
+                    if (full != profile.Name)
+                    {
+                        if (ChromeData.NameExists(full)) continue;
+                        ChromeData.Rename(profile, full);
+                        repaired++;
+                    }
+                    if (project != null && note.BaseName != plain) { note.BaseName = plain; AppRecord.Save(); }
+                }
+                catch { }
+            }
+            return repaired;
+        }
+
         public static bool NameTaken(string name, Project except)
         {
             foreach (Project project in All())
@@ -234,7 +288,10 @@ namespace ChromeProfileStudio
         public static void Join(ProfileEntry profile, Project project)
         {
             ProfileNote note = AppRecord.For(profile.Key);
-            if (String.IsNullOrEmpty(note.BaseName)) note.BaseName = profile.Name;
+            // Outside a project the profile's own name is the true one; a base
+            // kept from an earlier project may be out of date.
+            bool inOne = !String.IsNullOrEmpty(note.Project) && !String.IsNullOrEmpty(note.BaseName);
+            note.BaseName = CleanBase(project, inOne ? note.BaseName : profile.Name);
             note.Project = project.Id;
             AppRecord.Save();
             ChromeData.Rename(profile, NameIn(project, note.BaseName));
@@ -244,7 +301,8 @@ namespace ChromeProfileStudio
         public static void Leave(ProfileEntry profile)
         {
             ProfileNote note = AppRecord.For(profile.Key);
-            string plain = String.IsNullOrEmpty(note.BaseName) ? profile.Name : note.BaseName;
+            string plain = CleanBase(ById(note.Project), String.IsNullOrEmpty(note.BaseName) ? profile.Name : note.BaseName);
+            note.BaseName = plain;
             note.Project = "";
             AppRecord.Save();
             if (profile.Name != plain) ChromeData.Rename(profile, plain);
@@ -360,7 +418,7 @@ namespace ChromeProfileStudio
 
             foreach (ArchivedProfile entry in chosen)
             {
-                string name = NameIn(project, String.IsNullOrEmpty(entry.BaseName) ? entry.Name : entry.BaseName);
+                string name = NameIn(project, CleanBase(project, String.IsNullOrEmpty(entry.BaseName) ? entry.Name : entry.BaseName));
                 // Never hand back a name a live profile already wears: two
                 // identical rows in Chrome's panel are impossible to tell apart.
                 if (ChromeData.NameExists(name))

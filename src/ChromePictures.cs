@@ -655,6 +655,13 @@ namespace ChromeProfileStudio
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
+        // Makes Windows drop every cached icon. Telling it about one file is
+        // not enough for the taskbar, which went on drawing the old picture.
+        public static void RefreshAllIcons()
+        {
+            try { SHChangeNotify(0x08000000, 0x1000, IntPtr.Zero, IntPtr.Zero); } catch { }
+        }
+
         public static void NotifyIconChanged(string path)
         {
             try

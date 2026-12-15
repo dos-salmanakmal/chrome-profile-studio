@@ -374,8 +374,10 @@ namespace ChromeProfileStudio
             // A profile in a section wears its tag, so the typed name is
             // taken as the base and the tag is put back in front of it.
             Project project = Projects.ById(AppRecord.For(profile.Key).Project);
+            name = Projects.CleanBase(project, name);
             string full = project == null ? name : Projects.NameIn(project, name);
-            if (!String.Equals(full, profile.Name, StringComparison.CurrentCulture) && ChromeData.NameExists(full))
+            if (String.Equals(full, profile.Name, StringComparison.CurrentCulture)) return "";
+            if (ChromeData.NameExists(full))
                 return "Chrome already has a profile called \"" + full + "\".";
 
             Change change = Begin(profile, "renaming \"" + profile.Name + "\"");
@@ -607,7 +609,7 @@ namespace ChromeProfileStudio
                 if (target == null)
                     return "\"" + entry.Name + "\" is closed. Open it first, then drag it out of its project.";
                 if (String.Equals(entry.Project, target.Id, StringComparison.OrdinalIgnoreCase)) return "";
-                if (String.IsNullOrEmpty(entry.BaseName)) entry.BaseName = entry.Name;
+                entry.BaseName = Projects.CleanBase(target, String.IsNullOrEmpty(entry.BaseName) ? entry.Name : entry.BaseName);
                 entry.Project = target.Id;
                 entry.Name = Projects.NameIn(target, entry.BaseName);
                 Archive.Save();

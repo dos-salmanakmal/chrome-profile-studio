@@ -16,6 +16,7 @@ namespace ChromeProfileStudio
         [STAThread]
         private static void Main(string[] args)
         {
+            if (StartedInsideAnotherApp()) return;
             string request = Requests.From(args);
             bool first;
             using (var single = new Mutex(true, @"Local\ChromeProfileStudio.Single", out first))
@@ -29,6 +30,24 @@ namespace ChromeProfileStudio
                 GC.KeepAlive(single);
             }
         }
+
+        // Started by a Store-style app, Windows gives this one a private copy
+        // of its data folder: everything saved there is missing at the next
+        // normal start. So it starts itself again through Explorer instead.
+        private static bool StartedInsideAnotherApp()
+        {
+            try
+            {
+                int length = 0;
+                if (GetCurrentPackageFullName(ref length, null) == 15700) return false; // no package
+                Process.Start("explorer.exe", "\"" + Application.ExecutablePath + "\"");
+                return true;
+            }
+            catch { return false; }   // Windows 7 has no packages
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetCurrentPackageFullName(ref int length, System.Text.StringBuilder name);
     }
 
     // What a start of the exe asks the running app to do: show its window,
@@ -367,6 +386,7 @@ namespace ChromeProfileStudio
         // keeps the taskbar pictures and Chrome's list right from the outset.
         private void StartWatchers()
         {
+            try { int named = Projects.RepairNames(); if (named > 0) SetStatus(named + " profile name(s) were put right."); } catch { }
             try
             {
                 int restored = Pictures.ReapplyChangedPictures(chromePath.Text);
@@ -607,6 +627,7 @@ namespace ChromeProfileStudio
                     name = line.Substring(0, bar).Trim();
                     lineSite = line.Substring(bar + 1).Trim();
                 }
+                if (batchProject != null) name = Projects.CleanBase(batchProject, name);
                 if (name.Length == 0) continue;
                 if (names.Contains(name)) continue;
                 names.Add(name);

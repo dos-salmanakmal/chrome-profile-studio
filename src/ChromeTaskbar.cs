@@ -39,8 +39,13 @@ namespace ChromeProfileStudio
             using (Bitmap square = Pictures.LoadSquare(picturePath, 256))
                 IcoWriter.Save(square, iconPath);
             SyncChromeIcon(profile.FolderPath, iconPath);
+            iconsStale = true;
             Forget();
         }
+
+        // Windows has old icon pictures cached: true at the start, and after
+        // any icon file changes. Cleared by the next look at the windows.
+        private static bool iconsStale = true;
 
         // Google Profile.ico gets the same picture; Chrome rewrites it now and
         // then (with its logo and a small badge), so it is checked again on
@@ -62,6 +67,7 @@ namespace ChromeProfileStudio
                 {
                     File.Copy(iconPath, chromeIco, true);
                     Shell.NotifyIconChanged(chromeIco);
+                    iconsStale = true;
                     theirs = File.GetLastWriteTimeUtc(chromeIco);
                 }
                 chromeIconSeen[chromeIco] = theirs;
@@ -166,6 +172,7 @@ namespace ChromeProfileStudio
         private static void Sweep()
         {
             if (byAppId == null || (DateTime.Now - mapBuilt).TotalSeconds > 15) BuildMap();
+            if (iconsStale) { iconsStale = false; Shell.RefreshAllIcons(); }
             // Windows are looked at even when no profile has a picture: one
             // that comes back with its picture must still be noticed.
 
@@ -194,6 +201,8 @@ namespace ChromeProfileStudio
                 }
                 if (wear.Big == null) return true;
                 seen.Add(hwnd);
+                DateTime due;
+                if (badgeDue.TryGetValue(hwnd, out due) && DateTime.Now >= due) { badgeDue.Remove(hwnd); RenewButton(hwnd); }
 
                 // Chrome may put its logo back (a theme change, a new window
                 // reusing the handle); the icon it holds now says so.
@@ -208,12 +217,13 @@ namespace ChromeProfileStudio
                 IntPtr ignored;
                 SendMessageTimeout(hwnd, WM_SETICON, (IntPtr)ICON_BIG, wear.Big.Handle, SMTO_ABORTIFHUNG, 200, out ignored);
                 SendMessageTimeout(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, wear.Small.Handle, SMTO_ABORTIFHUNG, 200, out ignored);
+                if (!dressed.TryGetValue(hwnd, out done) || done != wear.Big.Handle) badgeDue[hwnd] = DateTime.Now.AddSeconds(3);
                 dressed[hwnd] = wear.Big.Handle;
                 return true;
             }, IntPtr.Zero);
 
             foreach (IntPtr gone in new List<IntPtr>(dressed.Keys))
-                if (!seen.Contains(gone)) dressed.Remove(gone);
+                if (!seen.Contains(gone)) { dressed.Remove(gone); badgeDue.Remove(gone); }
 
             // A profile window opened or closed: the page's Open and Close
             // buttons follow it.
@@ -232,6 +242,35 @@ namespace ChromeProfileStudio
             // (the plain Chrome one) does not keep the map rebuilding.
             if (newcomer) { Forget(); Sweep(); }
         }
+
+        // Chrome lays a small badge over the button, drawn from its built-in
+        // art for the picture slot (a dog, a cat), so it never matches the
+        // picture. Windows lets only Chrome set that badge, but it belongs to
+        // the button: taking the button away and adding it again leaves it
+        // off, with the picture read afresh. Done once per window, a moment
+        // after it opens, when Chrome has finished drawing its badge.
+        private static readonly Dictionary<IntPtr, DateTime> badgeDue = new Dictionary<IntPtr, DateTime>();
+        private static ITaskbarList taskbarList;
+
+        private static void RenewButton(IntPtr hwnd)
+        {
+            try
+            {
+                if (taskbarList == null) { taskbarList = (ITaskbarList)new TaskbarListObject(); taskbarList.HrInit(); }
+                taskbarList.DeleteTab(hwnd);
+                taskbarList.AddTab(hwnd);
+            }
+            catch { taskbarList = null; }
+        }
+
+        [ComImport, Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface ITaskbarList
+        {
+            [PreserveSig] int HrInit();
+            [PreserveSig] int AddTab(IntPtr hwnd);
+            [PreserveSig] int DeleteTab(IntPtr hwnd);
+        }
+        [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] private class TaskbarListObject { }
 
         private static readonly HashSet<string> metWithout = new HashSet<string>(StringComparer.Ordinal);
         private static string openSeen;

@@ -1046,7 +1046,7 @@ function rowHtml(p,i,sectIndex,colour,last){
     (inProject?elbow(colour,last):'')+
     '<div class="c-tick"><input type="checkbox" '+(ticks[p.key]?'checked="checked" ':'')+'onclick="tick('+i+',this.checked)"/></div>'+
     '<div class="c-name"><img class="av" src="'+p.thumb+'"/><i class="dot rdot '+(p.running?'on':'idle')+'" title="'+(p.running?'Open in Chrome':'No window open')+'"></i>'+
-      '<input class="nm" value="'+esc(p.name)+'" style="width:'+nameWidth(p.name)+'px" onkeyup="this.style.width=nameWidth(this.value)+\'px\'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/>'+
+      '<input class="nm" value="'+esc(p.name)+'" style="width:'+nameWidth(p.name)+'px" onmousedown="holdRow(this,true)" onfocus="holdRow(this,true)" onblur="holdRow(this,false)" onkeydown="if(window.event&&window.event.keyCode===13){this.blur()}" onkeyup="this.style.width=nameWidth(this.value)+\'px\'" onchange="saveName('+i+',this.value)" title="'+esc(p.folder)+'"/>'+
       '</div>'+
     '<div class="c-act"><span class="hacts">'+toggleBtn(p,i,sectIndex,'')+picBtn(p,i)+
       '<button class="iconbtn danger" title="Delete this profile" onclick="act('+i+',\'deleteProfile\')">'+ICO.trash+'</button>'+
@@ -1119,6 +1119,15 @@ function menuDo(what){
 // IE11 drag and drop: the dragged profile is kept here as well, because
 // the page only hands over plain text.
 var dragging='';
+// The name box is only for typing a name: its row cannot be dragged while it
+// is in use, and a dragged row dropped on any box leaves nothing in it.
+function holdRow(box,on){var r=box.parentNode.parentNode;if(r){r.draggable=!on}}
+function keepOutOfBoxes(){
+  var e=window.event; if(!dragging||!e){return}
+  var t=e.target||e.srcElement;
+  if(t&&/^(INPUT|TEXTAREA)$/.test(t.tagName)){if(e.preventDefault){e.preventDefault()}e.returnValue=false;try{e.dataTransfer.dropEffect='none'}catch(x){}}
+}
+document.ondragenter=keepOutOfBoxes; document.ondragover=keepOutOfBoxes; document.ondrop=keepOutOfBoxes;
 function dragStart(what,inProject){
   dragging=what;
   try{window.event.dataTransfer.setData('Text',what);window.event.dataTransfer.effectAllowed='move'}catch(e){}
