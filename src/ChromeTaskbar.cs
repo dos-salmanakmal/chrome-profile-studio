@@ -169,7 +169,16 @@ namespace ChromeProfileStudio
         // map on the next sweep, and re-dress every window.
         public static void Forget() { mapBuilt = DateTime.MinValue; }
 
+        // Removing a badge calls into Windows, which may let another tick in.
+        private static bool sweeping;
         private static void Sweep()
+        {
+            if (sweeping) return;
+            sweeping = true;
+            try { Look(); } finally { sweeping = false; }
+        }
+
+        private static void Look()
         {
             if (byAppId == null || (DateTime.Now - mapBuilt).TotalSeconds > 15) BuildMap();
             if (iconsStale) { iconsStale = false; Shell.RefreshAllIcons(); }
@@ -178,7 +187,7 @@ namespace ChromeProfileStudio
 
             var seen = new HashSet<IntPtr>();
             var open = new HashSet<string>(StringComparer.Ordinal);
-            bool newcomer = false;
+            bool newcomer = false, redrawn = TaskbarRestarted();
             EnumWindows(delegate (IntPtr hwnd, IntPtr unused)
             {
                 if (!IsWindowVisible(hwnd)) return true;
@@ -190,6 +199,7 @@ namespace ChromeProfileStudio
                 string appId = ReadAppId(null, hwnd);
                 if (appId == null) return true;
                 open.Add(appId);
+                if (IsProfileWindow(appId) && settled.Add(appId)) redrawn = true;
                 Wearing wear;
                 if (!byAppId.TryGetValue(appId, out wear))
                 {
@@ -201,8 +211,6 @@ namespace ChromeProfileStudio
                 }
                 if (wear.Big == null) return true;
                 seen.Add(hwnd);
-                DateTime due;
-                if (badgeDue.TryGetValue(hwnd, out due) && DateTime.Now >= due) { badgeDue.Remove(hwnd); RenewButton(hwnd); }
 
                 // Chrome may put its logo back (a theme change, a new window
                 // reusing the handle); the icon it holds now says so.
@@ -217,13 +225,16 @@ namespace ChromeProfileStudio
                 IntPtr ignored;
                 SendMessageTimeout(hwnd, WM_SETICON, (IntPtr)ICON_BIG, wear.Big.Handle, SMTO_ABORTIFHUNG, 200, out ignored);
                 SendMessageTimeout(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, wear.Small.Handle, SMTO_ABORTIFHUNG, 200, out ignored);
-                if (!dressed.TryGetValue(hwnd, out done) || done != wear.Big.Handle) badgeDue[hwnd] = DateTime.Now.AddSeconds(3);
+                if (!dressed.TryGetValue(hwnd, out done) || done != wear.Big.Handle) BadgeDue(hwnd);
                 dressed[hwnd] = wear.Big.Handle;
                 return true;
             }, IntPtr.Zero);
 
             foreach (IntPtr gone in new List<IntPtr>(dressed.Keys))
-                if (!seen.Contains(gone)) { dressed.Remove(gone); badgeDue.Remove(gone); }
+                if (!seen.Contains(gone)) { dressed.Remove(gone); badgeDue.Remove(gone); buttonOrder.Remove(gone); }
+            if (redrawn || badgesBack) foreach (IntPtr hwnd in dressed.Keys) BadgeDue(hwnd);
+            badgesBack = false;
+            RemoveBadges();
 
             // A profile window opened or closed: the page's Open and Close
             // buttons follow it.
@@ -240,20 +251,88 @@ namespace ChromeProfileStudio
             // Rebuilt and swept again at once. A window ID found
             // without a picture is remembered, so a profile that has none
             // (the plain Chrome one) does not keep the map rebuilding.
-            if (newcomer) { Forget(); Sweep(); }
+            if (newcomer) { Forget(); Look(); }
         }
 
         // Chrome lays a small badge over the button, drawn from its built-in
         // art for the picture slot (a dog, a cat), so it never matches the
         // picture. Windows lets only Chrome set that badge, but it belongs to
         // the button: taking the button away and adding it again leaves it
-        // off, with the picture read afresh. Done once per window, a moment
-        // after it opens, when Chrome has finished drawing its badge.
+        // off, with the picture read afresh. That also moves the button to
+        // the end, so it is done only when Chrome has just drawn a badge:
+        // a moment after a window opens, and on every window when a profile
+        // is added or removed (watched on this PC: one new profile brought
+        // the badge back on all open windows within the second).
         private static readonly Dictionary<IntPtr, DateTime> badgeDue = new Dictionary<IntPtr, DateTime>();
+
+        // Oldest first, so buttons put back together keep their order.
+        private static readonly List<IntPtr> buttonOrder = new List<IntPtr>();
+
+        // Window IDs of the profiles Chrome already had, or has shown since. A
+        // window with any other ID is a profile Chrome has only just met.
+        private static readonly HashSet<string> settled = new HashSet<string>(StringComparer.Ordinal);
+        private static HashSet<string> listedBefore = new HashSet<string>(StringComparer.Ordinal);
+        private static bool badgesBack;
+
+        // Other apps built on Chrome have windows of the same kind.
+        private static bool IsProfileWindow(string appId)
+        {
+            return appId.StartsWith(AppIdFor(new ProfileEntry
+                { UserDataDir = ChromeData.UserDataRoot, ProfileDir = "Profile" }), StringComparison.Ordinal);
+        }
+
+        private static void BadgeDue(IntPtr hwnd)
+        {
+            if (!buttonOrder.Contains(hwnd)) buttonOrder.Add(hwnd);
+            badgeDue[hwnd] = DateTime.Now.AddSeconds(3);
+        }
+
+        // Never called while the windows are being listed: putting a button
+        // back there cut the list short, and only the front window was done.
+        private static void RemoveBadges()
+        {
+            if (badgeDue.Count == 0) return;
+            foreach (DateTime due in badgeDue.Values) if (DateTime.Now < due) return;
+            foreach (IntPtr hwnd in buttonOrder)
+                if (badgeDue.ContainsKey(hwnd) && !renewing.Contains(hwnd)) renewing.Enqueue(hwnd);
+            badgeDue.Clear();
+            if (renewTimer == null)
+            {
+                renewTimer = new System.Windows.Forms.Timer();
+                renewTimer.Interval = 500;
+                renewTimer.Tick += delegate
+                {
+                    if (renewing.Count > 0) RenewButton(renewing.Dequeue());
+                    if (renewing.Count == 0) renewTimer.Stop();
+                };
+            }
+            renewTimer.Start();
+        }
+
+        // One button at a time: Windows drops a second request that arrives
+        // together with the first, and that window keeps its badge.
+        private static readonly Queue<IntPtr> renewing = new Queue<IntPtr>();
+        private static System.Windows.Forms.Timer renewTimer;
+
+        // Explorer restarted: every button is new, and Chrome badges it again.
+        private static IntPtr taskbarWindow;
+        private static bool TaskbarRestarted()
+        {
+            IntPtr now = FindWindow("Shell_TrayWnd", null);
+            if (now == IntPtr.Zero || now == taskbarWindow) return false;
+            bool first = taskbarWindow == IntPtr.Zero;
+            taskbarWindow = now;
+            if (!first) taskbarList = null;
+            return !first;
+        }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string cls, string title);
+
         private static ITaskbarList taskbarList;
 
         private static void RenewButton(IntPtr hwnd)
         {
+            // Closed while it waited its turn: adding it would leave a dead button.
+            if (!IsWindowVisible(hwnd)) return;
             try
             {
                 if (taskbarList == null) { taskbarList = (ITaskbarList)new TaskbarListObject(); taskbarList.HrInit(); }
@@ -300,12 +379,14 @@ namespace ChromeProfileStudio
         {
             var old = byAppId ?? new Dictionary<string, Wearing>();
             var map = new Dictionary<string, Wearing>(StringComparer.Ordinal);
+            var listed = new HashSet<string>(StringComparer.Ordinal);
             foreach (ProfileEntry profile in ChromeData.ListAll())
             {
+                string appId = AppIdFor(profile);
+                listed.Add(appId);
                 string iconPath = Path.Combine(profile.FolderPath, IconFile);
                 if (!File.Exists(iconPath)) continue;
                 SyncChromeIcon(profile.FolderPath, iconPath);
-                string appId = AppIdFor(profile);
                 DateTime written = File.GetLastWriteTimeUtc(iconPath);
 
                 Wearing wear;
@@ -329,10 +410,17 @@ namespace ChromeProfileStudio
             // Pictures that changed or went away. Their old handles are left
             // alive on purpose: a window may still be showing one until the
             // next sweep dresses it again, and destroying it would blank it.
+            if (byAppId == null) settled.UnionWith(listed);
+            else if (listed.Count > 0)
+            {
+                // Only what was listed before can have been removed: a profile
+                // Chrome has just made is written to its records a little late.
+                if (settled.RemoveWhere(delegate (string id) { return listedBefore.Contains(id) && !listed.Contains(id); }) > 0) badgesBack = true;
+            }
+            if (listed.Count > 0) listedBefore = listed;
             byAppId = map;
             mapBuilt = DateTime.Now;
             metWithout.RemoveWhere(map.ContainsKey);
-            dressed.Clear();
         }
 
         // ------------------------------------------- one profile's windows --
