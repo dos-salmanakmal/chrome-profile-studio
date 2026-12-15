@@ -216,6 +216,10 @@ namespace ChromeProfileStudio
             // exits all the same: until then Chrome will not open a new
             // profile in this folder name, so it must not be handed out.
             public bool Dropped;
+            // A stand-in has gone into the folder. Until this is settled, what
+            // is there is the stand-in, whole or half deleted by Chrome, and
+            // never a profile someone opened: the real data must not go in.
+            public bool StandIn;
         }
 
         private static string pathOverride;
@@ -253,6 +257,7 @@ namespace ChromeProfileStudio
                         item.ArchiveId = Jsn.Str(values, "archive") ?? "";
                         item.MovedTo = Jsn.Str(values, "moved") ?? "";
                         item.Dropped = Jsn.Int(values, "dropped", 0) == 1;
+                        item.StandIn = Jsn.Int(values, "standin", 0) == 1;
                         queue[pair.Key] = item;
                     }
                 }
@@ -276,6 +281,7 @@ namespace ChromeProfileStudio
                     values["archive"] = pair.Value.ArchiveId ?? "";
                     if (!String.IsNullOrEmpty(pair.Value.MovedTo)) values["moved"] = pair.Value.MovedTo;
                     if (pair.Value.Dropped) values["dropped"] = 1;
+                    if (pair.Value.StandIn) values["standin"] = 1;
                     profiles[pair.Key] = values;
                 }
                 var root = new Dictionary<string, object>();
@@ -299,7 +305,7 @@ namespace ChromeProfileStudio
         public static void QueueRemove(string dir)
         {
             Pending item = Slot(dir);
-            item.Remove = true; item.Add = false; item.Name = null; item.Avatar = -1; item.MovedTo = ""; item.Dropped = false;
+            item.Remove = true; item.Add = false; item.Name = null; item.Avatar = -1; item.MovedTo = ""; item.Dropped = false; item.StandIn = false;
             dropTries.Remove(dir);
             SaveQueue();
         }
@@ -317,14 +323,14 @@ namespace ChromeProfileStudio
         public static void QueueAdd(string dir, string name, int avatar)
         {
             Pending item = Slot(dir);
-            item.Remove = false; item.Add = true; item.Name = name; item.Avatar = avatar; item.ArchiveId = ""; item.MovedTo = ""; item.Dropped = false;
+            item.Remove = false; item.Add = true; item.Name = name; item.Avatar = avatar; item.ArchiveId = ""; item.MovedTo = ""; item.Dropped = false; item.StandIn = false;
             SaveQueue();
         }
 
         public static void QueueSet(string dir, string name, int avatar)
         {
             Pending item = Slot(dir);
-            item.Remove = false; item.Dropped = false;
+            item.Remove = false; item.Dropped = false; item.StandIn = false;
             if (name != null) item.Name = name;
             if (avatar >= 0) item.Avatar = avatar;
             SaveQueue();
@@ -386,7 +392,8 @@ namespace ChromeProfileStudio
                 if (item.Dropped)
                 {
                     // Chrome did this one itself; only the stand-in may be left.
-                    if (IsStandIn(folder)) { try { Directory.Delete(folder, true); } catch { } }
+                    if (item.StandIn && !cache.ContainsKey(dir) && Directory.Exists(folder))
+                        try { Directory.Delete(folder, true); } catch { }
                     continue;
                 }
                 if (item.Remove)
@@ -508,7 +515,7 @@ namespace ChromeProfileStudio
 
             QueueAdd(newDir, profile.Name, profile.AvatarIndex);
             Pending old = Slot(profile.ProfileDir);
-            old.Remove = true; old.Add = false; old.Name = null; old.Avatar = -1; old.ArchiveId = ""; old.MovedTo = newDir; old.Dropped = false;
+            old.Remove = true; old.Add = false; old.Name = null; old.Avatar = -1; old.ArchiveId = ""; old.MovedTo = newDir; old.Dropped = false; old.StandIn = false;
             SaveQueue();
 
             // Everything the app knows about it follows it to the new folder,
@@ -576,13 +583,17 @@ namespace ChromeProfileStudio
                 {
                     if (!pair.Value.Remove || pair.Value.Dropped) continue;
                     string folder = Path.Combine(ChromeData.UserDataRoot, pair.Key);
-                    if (IsStandIn(folder) && !ChromeLists(pair.Key)) { MarkDropped(pair.Key); continue; }
-                    // A stand-in left by a run that was cut short is not a
-                    // profile someone opened: clear it and start over.
-                    if (IsStandIn(folder))
+                    if (pair.Value.StandIn)
                     {
-                        if (!FolderFree(folder)) continue;
+                        // Gone, or off the list: Chrome has dealt with it.
+                        if (!Directory.Exists(folder) || !ChromeLists(pair.Key)) { MarkDropped(pair.Key); continue; }
+                        // Still whole a good while later: Chrome never took it
+                        // up. Clear it and start over.
+                        if (!IsStandIn(folder) || !FolderFree(folder) ||
+                            (DateTime.UtcNow - Directory.GetCreationTimeUtc(folder)).TotalSeconds < 60) continue;
                         try { Directory.Delete(folder, true); } catch { continue; }
+                        pair.Value.StandIn = false;
+                        SaveQueue();
                     }
                     if (!Directory.Exists(folder)) { DropEntry(pair.Key); continue; }
                     DateTime last;
@@ -638,6 +649,10 @@ namespace ChromeProfileStudio
             string folder = standIn.FolderPath;
             string appId = Taskbar.AppIdFor(standIn);
 
+            Pending item;
+            if (!Queue().TryGetValue(dir, out item) || !item.Remove) return;
+            item.StandIn = true;
+            SaveQueue();
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, StandInMark), "Made by Chrome Profile Studio to clear an old entry from Chrome's menu.");
             var profile = new Dictionary<string, object>();
@@ -670,7 +685,7 @@ namespace ChromeProfileStudio
                 Application.DoEvents();
                 Thread.Sleep(closed.Count == 0 ? 15 : 100);
             }
-            if (Directory.Exists(folder) && ChromeLists(dir)) return;      // the next look clears it and tries again
+            if (Directory.Exists(folder) && ChromeLists(dir)) return;      // looked at again on later ticks
             MarkDropped(dir);
         }
 
