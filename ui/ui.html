@@ -523,6 +523,32 @@ body.dark .slotrow .who{color:#C9CCD6}
 .bar{background:#F7F8FB;border-color:#ECEEF2;box-shadow:none}
 .barcol.lit .bar{box-shadow:none;border-color:#C9CFF9}
 .gmenu{background:#FFFFFF;box-shadow:0 8px 24px rgba(31,38,56,.16)}
+/* The project list on Add profiles: a field that opens a menu like .gmenu. */
+.pickbox{position:relative;flex:1 1 0%;min-width:0;margin-right:7px}
+.pathrow .fld.pick{display:block;position:relative;width:100%;margin:0;padding:0 38px 0 14px;text-align:left;cursor:pointer;overflow:hidden}
+.fld.pick:hover{background:#FFFFFF}
+.fld.pick.open{border-color:#7C8CF8;background:#FFFFFF}
+#pickFace,.popt{display:flex;align-items:center}
+.pchev{position:absolute;right:13px;top:50%;width:16px;height:16px;margin-top:-8px;color:#7A7E89}
+.pickdot{display:block;flex:0 0 auto;width:10px;height:10px;margin-right:10px;border-radius:5px}
+.pickdot.none{background:transparent;box-shadow:inset 0 0 0 2px #B4B8C4}
+.pickname{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.picktag{flex:0 0 auto;margin-left:9px;padding:0 8px;height:18px;line-height:18px;border-radius:9px;background:#EEF0F6;color:#4B5060;font-size:11px;font-weight:600}
+.pickmenu{display:none;position:absolute;left:0;right:0;top:100%;margin-top:6px;z-index:40;max-height:236px;overflow:auto;padding:5px;border:1px solid #E4E6EE;border-radius:16px;background:#FFFFFF;box-shadow:0 8px 24px rgba(31,38,56,.16)}
+.pickmenu.up{top:auto;bottom:100%;margin:0 0 6px}
+.popt{width:100%;height:36px;padding:0 10px;border:0;border-radius:10px;background:transparent;color:#1D1F25;text-align:left}
+.popt.at{background:#F1F2FA}
+.popt.at .picktag{background:#DFE3F4}
+.popt.on{font-weight:600}
+.ptick{flex:0 0 16px;width:16px;height:16px;margin-left:auto;color:#5B6BE8;visibility:hidden}
+.popt.on .ptick{visibility:visible}
+.newproj{display:inline-flex;align-items:center;height:40px}
+.newproj svg{width:14px;height:14px;margin-right:6px;color:#5B6BE8}
+body.dark .pickmenu{background:#20222A;border-color:rgba(255,255,255,.08)}
+body.dark .popt{color:#E8E8F0}
+body.dark .popt.at{background:#2E3140}
+body.dark .fld.pick:hover,body.dark .fld.pick.open{background:#2A2C36}
+body.dark .picktag,body.dark .popt.at .picktag{background:#343746;color:#CDD0DE}
 body.dark .app,body.dark .work,body.dark .pane{background:#1A1C21}
 body.dark .card,body.dark .stat,body.dark .hero{background:#22252B;border-color:#2C2F36;box-shadow:none}
 body.dark .stat:hover{background:#272A31}
@@ -558,8 +584,8 @@ body.dark .bar{background:#2A2D34;border-color:#34373F}
 .pnode{position:absolute;height:34px;padding:0 10px 0 6px;border:1px solid #E6E8EE;border-radius:17px;background:#FFFFFF;display:flex;align-items:center}
 .pnode img{width:24px;height:24px;flex:0 0 24px;border-radius:50%;margin-right:8px}
 .pnode.off img{opacity:.6}
-.pname{display:block;flex:1 1 auto;width:10px;font-size:12px;color:#1D1F25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pnode.off .pname{color:#7A7E89}
+.pickname{display:block;flex:1 1 auto;width:10px;font-size:12px;color:#1D1F25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pnode.off .pickname{color:#7A7E89}
 .pnode .dot{flex:0 0 8px;margin-left:8px}
 .pbtns{display:none;position:absolute;right:4px;top:3px;padding-left:10px;background:#FFFFFF}
 .pnode:hover{border-color:#C9CFF9}
@@ -567,8 +593,8 @@ body.dark .bar{background:#2A2D34;border-color:#34373F}
 .pbtns .textbtn{height:26px;padding:0 11px;margin-left:4px;border-radius:13px}
 .mapempty{position:absolute;font-size:12px;color:#7A7E89}
 body.dark .gnode,body.dark .pnode,body.dark .pbtns{background:#2A2D34;border-color:#34373F}
-body.dark .gnode b,body.dark .gn,body.dark .pname,body.dark .lcount b{color:#F2F3F7}
-body.dark .gc,body.dark .lcount,body.dark .pnode.off .pname,body.dark .mapempty{color:#9A9EAA}
+body.dark .gnode b,body.dark .gn,body.dark .pickname,body.dark .lcount b{color:#F2F3F7}
+body.dark .gc,body.dark .lcount,body.dark .pnode.off .pickname,body.dark .mapempty{color:#9A9EAA}
 body.dark .lnode .halo{opacity:.08}
 
 /* ------------------------------------------------- buttons that follow -- */
@@ -606,7 +632,7 @@ body.dark .mark{background:#2A2D34;border-color:#34373F}
 .parkinfo{margin-left:10px;font-size:11px;color:#7A7E89;white-space:nowrap}
 .pnode{height:26px;border-radius:13px;padding:0 8px 0 4px}
 .pnode img{width:18px;height:18px;flex:0 0 18px;margin-right:6px}
-.pname{font-size:11.5px}
+.pickname{font-size:11.5px}
 .pbtns{top:1px}
 .pbtns .textbtn.mini,.pbtns .textbtn{height:22px;padding:0 8px;font-size:11px;margin-left:3px}
 .gn{font-size:12.5px}
@@ -787,8 +813,15 @@ select.fld::-ms-expand{border:0;background:transparent;color:#7A7E89}
           <p class="hint">Opens once, the first time each profile opens. To add one just for a profile, write <code>Admin | https://admin.example.com</code>. That profile opens both.</p>
         </div>
         <div class="group">
-          <label class="lbl" for="batchProject">Put them in a project</label>
-          <select id="batchProject" class="fld"><option value="">No project</option></select>
+          <label class="lbl" for="batchProjectBtn">Put them in a project</label>
+          <input id="batchProject" type="hidden" value=""/>
+          <div class="pathrow">
+            <div class="pickbox">
+              <button type="button" id="batchProjectBtn" class="fld pick" aria-haspopup="listbox" aria-expanded="false" onclick="togglePick()" onkeydown="return pickKey()"><span id="pickFace"></span><svg class="ico pchev" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"></path></svg></button>
+              <div id="pickMenu" class="pickmenu" role="listbox" onclick="stop()"></div>
+            </div>
+            <button type="button" class="btn2 newproj" onclick="newBatchProject()"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>New project</button>
+          </div>
           <p class="hint" id="batchProjectHint">Or put them in a project later, by dragging them onto its bar.</p>
         </div>
         <div class="group">
@@ -1516,19 +1549,98 @@ function createNumbered(){
     byId('shortcuts').checked,byId('continueSession').checked,
     byId('autoInstallExtension').checked,byId('extensionUrl').value,byId('batchProject').value);
 }
-// The batch form's project list follows the projects there are now.
+// The batch form's project list follows the projects there are now. It is
+// drawn here rather than by Windows, whose own list ignores the page's style.
+// The chosen id sits in the hidden #batchProject.
+var pickAt=-1, pickKeyed=0;
+function batchSection(){
+  var id=byId('batchProject').value, i;
+  for(i=0;i<DATA.sections.length;i++){if(DATA.sections[i].id===id){return i}}
+  return -1;
+}
+function pickFace(i){
+  if(i<0){return '<i class="pickdot none"></i><span class="pickname">No project</span>'}
+  var s=DATA.sections[i];
+  return '<i class="pickdot" style="background:'+GCOL[i%GCOL.length]+'"></i><span class="pickname">'+esc(s.name)+'</span>'+(s.tag?'<span class="picktag">'+esc(s.tag)+'</span>':'');
+}
 function fillBatchProjects(){
-  var sel=byId('batchProject'); if(!sel){return}
-  var keep=sel.value, h='<option value="">No project</option>', i, found=false;
-  for(i=0;i<DATA.sections.length;i++){var s=DATA.sections[i];if(s.id===keep){found=true}h+='<option value="'+esc(s.id)+'">'+esc(s.name)+(s.tag?' ('+esc(s.tag)+')':'')+'</option>'}
-  sel.outerHTML='<select id="batchProject" class="fld" onchange="batchProjectHint()">'+h+'</select>';
-  byId('batchProject').value=found?keep:'';
+  if(!byId('batchProject')){return}
+  var at=batchSection(), h='', i;
+  if(at<0){byId('batchProject').value=''}
+  byId('pickFace').innerHTML=pickFace(at);
+  for(i=-1;i<DATA.sections.length;i++){
+    h+='<button type="button" role="option" aria-selected="'+(i===at)+'" class="popt'+(i===at?' on':'')+'" onclick="pickProject('+i+')" onmouseover="pickMove('+i+')">'+pickFace(i)+
+       '<svg class="ico ptick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></button>';
+  }
+  byId('pickMenu').innerHTML=h;
   batchProjectHint();
 }
+function pickOpen(){return byId('pickMenu').style.display==='block'}
+function closePick(){
+  var m=byId('pickMenu'); if(!m){return}
+  m.style.display='none';
+  byId('batchProjectBtn').className='fld pick';
+  byId('batchProjectBtn').setAttribute('aria-expanded','false');
+}
+function togglePick(){
+  stop(); closeGroupMenu();
+  // Enter or Space that just chose a project also clicks the field.
+  if(new Date().getTime()-pickKeyed<400){return}
+  if(pickOpen()){closePick();return}
+  var b=byId('batchProjectBtn'), m=byId('pickMenu');
+  m.style.display='block'; b.className='fld pick open'; b.setAttribute('aria-expanded','true');
+  // Above the field when there is no room left under it.
+  var r=b.getBoundingClientRect(), under=document.documentElement.clientHeight-r.bottom;
+  m.className='pickmenu'+(under<m.offsetHeight+14&&r.top>m.offsetHeight+14?' up':'');
+  pickMove(batchSection());
+}
+function pickMove(i){
+  var all=byId('pickMenu').children, n, want;
+  if(i<-1||i>=DATA.sections.length){return}
+  pickAt=i;
+  for(n=0;n<all.length;n++){want=all[n].className.replace(' at','')+(n===i+1?' at':'');if(all[n].className!==want){all[n].className=want}}
+}
+function pickProject(i){
+  stop();
+  byId('batchProject').value=i<0||!DATA.sections[i]?'':DATA.sections[i].id;
+  closePick(); fillBatchProjects();
+  try{byId('batchProjectBtn').focus()}catch(e){}
+}
+function pickKey(){
+  var e=window.event, k=e?e.keyCode:0;
+  if(k===9){closePick();return true}
+  if(k!==38&&k!==40&&!(pickOpen()&&(k===13||k===32||k===27))){return true}
+  if(!pickOpen()){pickKeyed=0;togglePick()}
+  else if(k===27){closePick()}
+  else if(k===13||k===32){pickProject(pickAt);pickKeyed=new Date().getTime()}
+  else{
+    pickMove(pickAt+(k===40?1:-1));
+    var m=byId('pickMenu'), o=m.children[pickAt+1];
+    if(o.offsetTop<m.scrollTop){m.scrollTop=o.offsetTop}
+    else if(o.offsetTop+o.offsetHeight>m.scrollTop+m.clientHeight){m.scrollTop=o.offsetTop+o.offsetHeight-m.clientHeight}
+  }
+  if(e.preventDefault){e.preventDefault()} e.returnValue=false; e.cancelBubble=true;
+  return false;
+}
+// A project made from the form is picked for this batch straight away.
+function newBatchProject(){
+  stop(); closePick();
+  var had={}, i, said='';
+  for(i=0;i<DATA.sections.length;i++){had[DATA.sections[i].id]=true}
+  try{said=bridge().newSection()}catch(e){said='That did not work: '+e.message}
+  pull();
+  for(i=0;i<DATA.sections.length;i++){
+    if(!had[DATA.sections[i].id]){
+      pickProject(i);
+      said='"'+DATA.sections[i].name+'" is ready, and this batch will go into it.';
+      break;
+    }
+  }
+  if(said){setStatus(said)}
+}
 function batchProjectHint(){
-  var sel=byId('batchProject'), out=byId('batchProjectHint'); if(!sel||!out){return}
-  var i, s=null;
-  for(i=0;i<DATA.sections.length;i++){if(DATA.sections[i].id===sel.value){s=DATA.sections[i]}}
+  var out=byId('batchProjectHint'); if(!out){return}
+  var at=batchSection(), s=at<0?null:DATA.sections[at];
   out.innerHTML = s ? 'They are named the project\'s way, for example <code>'+esc(s.example||'')+'</code>, and sit in it from the start.'
                     : 'Or put them in a project later, by dragging them onto its bar.';
 }
@@ -1543,7 +1655,7 @@ pull();
 </script>
 <div class="gmenu" id="gmenu" onclick="stop()"></div>
 <script>
-document.onclick=function(){closeGroupMenu()};
+document.onclick=function(){closeGroupMenu();closePick()};
 document.onkeydown=function(){var e=window.event;if(e&&e.keyCode===27){closeGroupMenu()}mapKey(true)};
 // ----------------------------------------------------- the map's canvas --
 // Zoom with the buttons or Ctrl + wheel; move by dragging an empty spot, or

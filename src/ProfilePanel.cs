@@ -782,8 +782,7 @@ namespace ChromeProfileStudio
             {
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
                 Project project = Projects.Create(dialog.ProjectName, dialog.ShortTag, dialog.Format);
-                return "\"" + project.Name + "\" is ready. Tick profiles on the List page and press " +
-                    "Put in a project to fill it.";
+                return "\"" + project.Name + "\" is ready. Drag profiles onto its bar to fill it.";
             }
         }
 
