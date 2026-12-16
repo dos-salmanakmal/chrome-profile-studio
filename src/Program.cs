@@ -899,6 +899,8 @@ private static bool CleanupOwnedInstallPolicy()
         public string catchUp() { return Guarded(delegate { return owner.Panel.CatchUp(); }); }
         public string focusProfile(string key) { return Guarded(delegate { return owner.Panel.FocusProfile(key); }); }
         public string openProfile(string key) { return Guarded(delegate { return owner.Panel.OpenProfile(key); }); }
+        public string websiteProblem(string website) { return ChromeData.WebsiteProblem(website); }
+        public string openWebsite(string keys, string section, string website) { return Guarded(delegate { return owner.Panel.OpenWebsite(keys, section, website); }); }
         public string openMany(string keys) { return Guarded(delegate { return owner.Panel.OpenMany(keys); }); }
         public string renameProfile(string key, string name) { return Guarded(delegate { return owner.Panel.Rename(key, name); }); }
         public string setWebsite(string key, string site) { return Guarded(delegate { return owner.Panel.SetWebsite(key, site); }); }

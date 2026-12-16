@@ -34,6 +34,9 @@ for profiles in a project. A project bar has **Open / Close project** and
 **Parking** takes a profile out of Chrome but keeps its tabs, cookies and logins;
 **Unpark** brings it back, ready to open. Chrome can stay open for all of this.
 
+**Open website** opens one address in many profiles at once: tick them, or use
+**···** on a project bar. Parked profiles are skipped.
+
 ## Add profiles
 
 ![Add profiles](docs/screenshots/add.png)

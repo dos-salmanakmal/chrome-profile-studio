@@ -563,12 +563,25 @@ namespace ChromeProfileStudio
         // gets its https://, and nothing in it can end Chrome's argument.
         public static string FullAddress(string typed)
         {
-            string site = (typed ?? "").Trim().Replace("\"", "%22").Replace(" ", "%20");
+            string site = (typed ?? "").Trim().Replace("\"", "%22").Replace(" ", "%20").Replace("\\", "%5C");
             if (site.Length == 0) return "";
             if (site.IndexOf("://", StringComparison.Ordinal) > 0 ||
                 site.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return site;
             bool local = site.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) || site.StartsWith("127.0.0.1", StringComparison.Ordinal);
             return (local ? "http://" : "https://") + site;
+        }
+
+        // Why a typed address cannot be opened, or "" when it can.
+        public static string WebsiteProblem(string typed)
+        {
+            if ((typed ?? "").Trim().Length == 0) return "Type or paste a website first.";
+            Uri uri;
+            bool fine = Uri.TryCreate(FullAddress(typed), UriKind.Absolute, out uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) && uri.Host.Length > 0 &&
+                uri.Host.IndexOf('%') < 0 && uri.Host.IndexOf("..", StringComparison.Ordinal) < 0 &&
+                (uri.Host.IndexOf('.') > 0 || uri.Host.StartsWith("[", StringComparison.Ordinal) || uri.IsLoopback ||
+                 typed.IndexOf("://", StringComparison.Ordinal) > 0);
+            return fine ? "" : "That does not look like a website. Try something like example.com.";
         }
 
         // The websites a new profile opens the first time, and only then: the

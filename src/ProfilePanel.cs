@@ -362,6 +362,40 @@ namespace ChromeProfileStudio
             return opened + " of " + picked.Count + " profiles opened.";
         }
 
+        // One website as a new tab in each of these profiles; ones without a
+        // window open with it. sectionId is given for a whole project, so its
+        // parked profiles, which are left alone, can be mentioned.
+        internal string OpenWebsite(string keys, string sectionId, string website)
+        {
+            string wrong = ChromeData.WebsiteProblem(website);
+            if (wrong.Length > 0) return wrong;
+            List<ProfileEntry> picked = FindMany(keys);
+            if (picked.Count == 0) return "Those profiles are no longer there.";
+            if (!ChromeReady()) return "";
+            if (picked.Count > ManyWindows && MessageBox.Show(owner,
+                    "Open this website in " + picked.Count + " profiles?\r\n\r\n" + ChromeData.FullAddress(website),
+                    "Open website", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return "";
+
+            int opened = 0;
+            foreach (ProfileEntry profile in picked)
+            {
+                try
+                {
+                    ChromeLive.OpenWebsite(ChromeExe, profile, ChromeData.FullAddress(website));
+                    opened++;
+                    Thread.Sleep(350);
+                }
+                catch { }
+            }
+            string said = "Opened in " + (opened == 1 ? "1 profile." : opened + " profiles.");
+            if (opened < picked.Count) said += " " + (picked.Count - opened) + " could not be opened.";
+            int parked = String.IsNullOrEmpty(sectionId) ? 0 : Archive.InProject(sectionId).Count;
+            if (parked > 0) said += parked == 1 ? " 1 is parked, so it was skipped." : " " + parked + " are parked, so they were skipped.";
+            return said;
+        }
+
+        private const int ManyWindows = 10;
+
         internal string Rename(string key, string name)
         {
             ProfileEntry profile = Find(key);

@@ -606,11 +606,10 @@ body.dark .lnode .halo{opacity:.08}
 .gnode:hover .gbtns{display:block}
 body.dark .gbtns{background:#2A2D34}
 .dot.idle{background:#C3C8D2}
-.mark{background:#FFFFFF;border:1px solid #E6E8EE}
+.mark,body.dark .mark{background:transparent;border:0}
 .mark svg{display:block}
 .crumb .chip{background:transparent;width:18px;height:18px}
 .crumb .chip svg{display:block}
-body.dark .mark{background:#2A2D34;border-color:#34373F}
 
 /* ---------------------------------------------- buttons beside the name -- */
 .c-site{width:250px;flex:0 0 250px}
@@ -658,6 +657,8 @@ body.dark .selbtns{background:#2A2D45}
 body.dark .selbtns button{color:#E8EAF0}
 body.dark .selbtns button:hover{background:#363A59}
 body.dark #selCount{color:#B9C2FF}
+.siteerror{min-height:18px;margin-top:6px;font-size:12px;color:#D92D4B}
+body.dark .siteerror{color:#FF8A9C}
 .gmenu button[disabled]{opacity:.4;cursor:default;background:transparent}
 .pnode{cursor:pointer}
 .pnode:hover{background:#F4F6FF}
@@ -724,7 +725,7 @@ select.fld::-ms-expand{border:0;background:transparent;color:#7A7E89}
 <div class="app">
 
 <div class="rail">
-  <div class="mark" title="Chrome Profile Studio"><svg viewBox="0 0 32 32" width="24" height="24"><path d="M16 4 28 10.5 16 17 4 10.5Z" fill="#6C5CE7"/><path d="M4 15.5 16 22 28 15.5V20L16 26.5 4 20Z" fill="#2FB99A"/></svg></div>
+  <div class="mark" title="Chrome Profile Studio"><svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 240 240" style="display:block" width="40" height="40"><defs><linearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B49E0"/><stop offset="1" stop-color="#22146E"/></linearGradient></defs><rect x="8" y="8" width="240" height="240" rx="58" fill="url(#logoBg)"/><defs><clipPath id="logoIn"><rect x="8" y="8" width="240" height="240" rx="58"/></clipPath></defs><g clip-path="url(#logoIn)"><path d="M92 -10H164L238 190H18Z" fill="#fff" opacity=".16"/><path d="M26 182V200A102 43 0 0 0 230 200V182Z" fill="#B8281C"/><path d="M128 243A102 43 0 0 0 230 200V182L128 182Z" fill="#D99A00"/><g transform="translate(128 182) scale(1 .42)"><path fill="#EA4335" d="M-84.03 -57.82 A102 102 0 0 1 92.09 -43.86 L-0.00 -43.86 L-37.98 21.93 Z"/><path fill="#FBBC04" d="M92.09 -43.86 A102 102 0 0 1 -8.06 101.68 L37.98 21.93 L-0.00 -43.86 Z"/><path fill="#34A853" d="M-8.06 101.68 A102 102 0 0 1 -84.03 -57.82 L-37.98 21.93 L37.98 21.93 Z"/><circle r="43.9" fill="#fff"/><circle r="35.2" fill="#4285F4"/></g></g><g transform="translate(66 128) scale(0.62)" fill="#FF9A8F"><circle cy="-32" r="27"/><path d="M-50 52C-50 18-28 4 0 4S50 18 50 52Q50 60 42 60H-42Q-50 60-50 52Z"/></g><g transform="translate(190 128) scale(0.62)" fill="#8FEBB0"><circle cy="-32" r="27"/><path d="M-50 52C-50 18-28 4 0 4S50 18 50 52Q50 60 42 60H-42Q-50 60-50 52Z"/></g><g transform="translate(128 108) scale(0.88)" fill="#fff"><circle cy="-32" r="27"/><path d="M-50 52C-50 18-28 4 0 4S50 18 50 52Q50 60 42 60H-42Q-50 60-50 52Z"/></g></svg></div>
   <button class="railbtn on" id="rail-list" onclick="go('list')"><svg class="ico" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"></path></svg><span>Home</span></button>
   <button class="railbtn" id="rail-add" onclick="go('add')"><svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"></circle><path d="M2.6 20c0-3.6 2.8-5.4 6.4-5.4s6.4 1.8 6.4 5.4"></path><path d="M19 8v6M16 11h6"></path></svg><span>Add profiles</span></button>
   <button class="railbtn" id="rail-deleted" onclick="go('deleted')"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"></path></svg><span>Deleted</span></button>
@@ -788,6 +789,7 @@ select.fld::-ms-expand{border:0;background:transparent;color:#7A7E89}
         <span class="selbtns idle" id="selbar">
           <span id="selCount"></span>
           <button id="selOpen" onclick="runMany('openMany')" title="Open the ticked profiles">Open</button>
+          <button id="selSite" onclick="askSiteTicked()" title="Open one website in the ticked profiles">Open website</button>
           <button id="selProject" onclick="openBarMenu(this,'project')" title="Put the ticked profiles in a project, or take them out">Project<svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg></button>
           <button id="selClear" onclick="clearTicks()" title="Untick them all"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </span>
@@ -908,6 +910,20 @@ select.fld::-ms-expand{border:0;background:transparent;color:#7A7E89}
     <div class="modal-actions">
       <button class="modal-secondary" onclick="closeOverlay('numberedOverlay')">Cancel</button>
       <button class="modal-primary" id="numberedBtn" onclick="createNumbered()">Create numbered profiles</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="siteOverlay" onclick="if(event.srcElement===this)closeOverlay('siteOverlay')">
+  <div class="modal">
+    <h2>Open website</h2>
+    <p id="siteNote"></p>
+    <div class="modal-label">WEBSITE</div>
+    <input class="modal-full" id="siteUrl" type="text" placeholder="https://example.com" onkeydown="siteKey()"/>
+    <div class="siteerror" id="siteError"></div>
+    <div class="modal-actions">
+      <button class="modal-secondary" onclick="closeOverlay('siteOverlay')">Cancel</button>
+      <button class="modal-primary" onclick="openSite()">Open website</button>
     </div>
   </div>
 </div>
@@ -1143,6 +1159,7 @@ function openGroupMenu(btn,i){
   menuFor=i;
   var s=DATA.sections[i];
   m.innerHTML=
+    '<button onclick="menuDo(\'website\')">Open website in all</button>'+
     '<button onclick="menuDo(\'shortcut\')">Add desktop shortcut</button>'+
     '<button onclick="menuDo(\'renameSection\')">Rename</button>'+
     '<hr/>'+
@@ -1162,6 +1179,7 @@ function menuDo(what){
   var i=menuFor; closeGroupMenu();
   if(i<0||!DATA.sections[i]){return}
   var s=DATA.sections[i];
+  if(what==='website'){askSiteProject(i);return}
   if(what==='shortcut'){said(function(){return bridge().projectShortcut(s.id,GCOL[i%GCOL.length])});return}
   sact(i,what);
 }
@@ -1266,6 +1284,43 @@ function refreshSelbar(){
   // ticked; the buttons for ticked profiles only show while there are some.
   if(n){byId('selCount').innerHTML = n+' selected'}
   byId('selbar').className = 'selbtns'+(n?'':' idle');
+}
+// One website, opened as a new tab in every chosen profile. Nothing typed
+// here is kept. Parked profiles stay parked.
+var siteKeys='', siteSection='';
+function askSite(keys,section,count,parked,where){
+  siteKeys=keys; siteSection=section;
+  byId('siteNote').innerHTML='Opens as a new tab in '+(count===1?'1 profile':count+' profiles')+(where?' of &ldquo;'+esc(where)+'&rdquo;':'')+'. Their other tabs stay as they are.'+
+    (parked?' '+(parked===1?'1 parked profile is':parked+' parked profiles are')+' skipped.':'');
+  byId('siteUrl').value=''; byId('siteError').innerHTML='';
+  byId('siteOverlay').style.display='flex';
+  try{byId('siteUrl').focus()}catch(e){}
+}
+function askSiteTicked(){
+  if(!tickedCount()){setStatus('Tick a profile first.');return}
+  askSite(tickedKeys(),'',tickedCount(),0,'');
+}
+function askSiteProject(i){
+  var s=DATA.sections[i], m=s.members||[], parked=(s.parkedList||[]).length, keys=[], j;
+  for(j=0;j<m.length;j++){keys.push(m[j].key)}
+  if(!keys.length){setStatus(parked?'Every profile in "'+s.name+'" is parked. Unpark one first.':'"'+s.name+'" has no profiles yet.');return}
+  askSite(keys.join(SEP),s.id,keys.length,parked,s.name);
+}
+function siteKey(){
+  var e=window.event;
+  if(e.keyCode===13){e.returnValue=false;openSite()}
+  if(e.keyCode===27){closeOverlay('siteOverlay')}
+}
+function openSite(){
+  var url=byId('siteUrl').value, wrong='';
+  try{wrong=bridge().websiteProblem(url)}catch(e){wrong=e.message}
+  if(wrong){byId('siteError').innerText=wrong;try{byId('siteUrl').focus()}catch(e){}return}
+  closeOverlay('siteOverlay');
+  var said='';
+  try{said=bridge().openWebsite(siteKeys,siteSection,url)}catch(e){said='That did not work: '+e.message}
+  if(!said){return}
+  ticks={}; byId('tickAll').checked=false;
+  pull(); refreshSelbar(); setStatus(said);
 }
 // The toolbar's own menus, shown in the same box as a project's.
 function openBarMenu(btn,which){

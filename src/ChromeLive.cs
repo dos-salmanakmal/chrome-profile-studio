@@ -187,11 +187,14 @@ namespace ChromeProfileStudio
 
         // Opens a profile so its last session comes back, the way clicking it
         // in Chrome's menu would. No --new-window: that skips the restore.
-        public static void Launch(string chromeExe, ProfileEntry profile)
+        public static void Launch(string chromeExe, ProfileEntry profile) { OpenWebsite(chromeExe, profile, ""); }
+
+        // Opens the profile, with a website as a new tab unless it is "".
+        public static void OpenWebsite(string chromeExe, ProfileEntry profile, string website)
         {
             if (String.IsNullOrEmpty(chromeExe) || !File.Exists(chromeExe)) return;
             string args = "--user-data-dir=\"" + profile.UserDataDir + "\" --profile-directory=\"" + profile.ProfileDir +
-                          "\" --no-first-run --no-default-browser-check";
+                          "\" --no-first-run --no-default-browser-check" + (website.Length == 0 ? "" : " \"" + website + "\"");
             Badges.Prevent();      // the last moment it can be set, if Chrome is closed
             var psi = new ProcessStartInfo(chromeExe, args);
             psi.UseShellExecute = false;
