@@ -35,7 +35,7 @@ foreach ($flavour in $flavours) {
     if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
     New-Item -ItemType Directory -Path $folder | Out-Null
     Copy-Item $exe $folder
-    Copy-Item (Join-Path $root 'assets\Icons') $folder -Recurse
+    Copy-Item (Join-Path $root 'assets\Role Icons') (Join-Path $folder 'Icons') -Recurse
     Copy-Item (Join-Path $root 'packaging\README.md') $folder
 
     $zip = Join-Path $release ('ChromeProfileStudio-' + $flavour.Name + '.zip')

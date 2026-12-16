@@ -1,3 +1,11 @@
+## What's new since v1.7.0
+
+- **Clean taskbar pictures:** Chrome no longer draws its small badge over them. Close all Chrome windows once after updating.
+- **Parking** takes a profile out of Chrome's own profile list straight away, even while Chrome is open.
+- **Websites** set for new profiles open once, and the shared one now opens for every new profile.
+- **Project tags** no longer double up after a restart.
+- **17 new role icons**, easier to read at taskbar size.
+
 ## Download
 
 | Your Windows | Download |
