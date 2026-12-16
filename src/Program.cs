@@ -236,7 +236,7 @@ namespace ChromeProfileStudio
         private void BuildTray()
         {
             tray = new NotifyIcon();
-            tray.Icon = Icon;
+            tray.Icon = StudioIcon(SystemInformation.SmallIconSize);
             tray.Text = "Chrome Profile Studio";
             var menu = new ContextMenu();
             menu.MenuItems.Add("Open Chrome Profile Studio", delegate { ShowFromTray(); });
@@ -265,7 +265,7 @@ namespace ChromeProfileStudio
         {
             Text = "Chrome Profile Studio"; StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None; ClientSize = new Size(1584, 938); MinimumSize = new Size(1280, 800); BackColor = bg;
-            ForeColor = Color.FromArgb(231, 237, 248); Font = new Font("Segoe UI", 10f); Icon = CreateStudioIcon();
+            ForeColor = Color.FromArgb(231, 237, 248); Font = new Font("Segoe UI", 10f); Icon = StudioIcon(SystemInformation.IconSize);
             BuildUi();
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
@@ -298,19 +298,12 @@ namespace ChromeProfileStudio
             StartWatchers();
         }
 
-        private static Icon CreateStudioIcon()
+        // The app's own icon file, packed into the exe. It holds a drawing for
+        // each size, so the title bar and the tray each get a sharp one.
+        private static Icon StudioIcon(Size size)
         {
-            using (var bitmap = new Bitmap(32, 32))
-            using (var graphics = Graphics.FromImage(bitmap))
-            using (var purple = new SolidBrush(Color.FromArgb(81, 71, 206)))
-            using (var teal = new SolidBrush(Color.FromArgb(68, 184, 153)))
-            {
-                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                graphics.Clear(Color.Transparent);
-                graphics.FillPolygon(purple, new[] { new Point(16, 2), new Point(29, 10), new Point(16, 18), new Point(3, 10) });
-                graphics.FillPolygon(teal, new[] { new Point(3, 14), new Point(16, 22), new Point(29, 14), new Point(29, 21), new Point(16, 30), new Point(3, 22) });
-                return Icon.FromHandle(bitmap.GetHicon());
-            }
+            using (Stream file = typeof(StudioForm).Assembly.GetManifestResourceStream("app.ico"))
+                return file == null ? Icon.ExtractAssociatedIcon(Application.ExecutablePath) : new Icon(file, size);
         }
 
         private Label Label(string text, int x, int y, int w, int h, float size = 10f, Color? color = null, bool bold = false)

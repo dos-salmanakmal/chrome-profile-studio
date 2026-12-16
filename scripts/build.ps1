@@ -80,7 +80,7 @@ try {
     foreach ($reference in $references) { $arguments += ('/reference:' + $reference) }
 
     $iconPath = Join-Path $root 'assets\app.ico'
-    if (Test-Path $iconPath) { $arguments += ('/win32icon:' + $iconPath) }
+    if (Test-Path $iconPath) { $arguments += ('/win32icon:' + $iconPath); $arguments += ('/resource:' + $iconPath + ',app.ico') }
     else { Write-Warning 'app.ico was not found, so the executable will have no icon.' }
 
     foreach ($source in $sources) { $arguments += $source }
