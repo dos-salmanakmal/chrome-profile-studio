@@ -51,7 +51,7 @@ try {
     [System.IO.File]::WriteAllLines($stagedInfo, $info, (New-Object Text.UTF8Encoding($false)))
 
     $sources = @($stagedProgram, $stagedInfo)
-    foreach ($name in @('ChromeEngine.cs', 'ChromePictures.cs', 'ChromeButtons.cs', 'ChromeArchive.cs', 'ChromeProjects.cs', 'ChromeDialogs.cs', 'ProfilePanel.cs', 'ChromeTaskbar.cs', 'ChromeLive.cs')) {
+    foreach ($name in @('ChromeEngine.cs', 'ChromePictures.cs', 'ChromeButtons.cs', 'ChromeArchive.cs', 'ChromeProjects.cs', 'ChromeDialogs.cs', 'ProfilePanel.cs', 'ChromeTaskbar.cs', 'ChromeBadges.cs', 'ChromeLive.cs')) {
         $sources += (Join-Path (Join-Path $root 'src') $name)
     }
 

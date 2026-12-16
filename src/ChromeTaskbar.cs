@@ -147,6 +147,7 @@ namespace ChromeProfileStudio
             public string IconPath;
             public DateTime Written;
             public Icon Big, Small;
+            public Badges.Face Face;
         }
 
         private static System.Windows.Forms.Timer timer;
@@ -231,9 +232,10 @@ namespace ChromeProfileStudio
             }, IntPtr.Zero);
 
             foreach (IntPtr gone in new List<IntPtr>(dressed.Keys))
-                if (!seen.Contains(gone)) { dressed.Remove(gone); badgeDue.Remove(gone); buttonOrder.Remove(gone); }
+                if (!seen.Contains(gone)) { dressed.Remove(gone); badgeDue.Remove(gone); buttonOrder.Remove(gone); suspects.Remove(gone); removals.Remove(gone); restUntil.Remove(gone); }
             if (redrawn || badgesBack) foreach (IntPtr hwnd in dressed.Keys) BadgeDue(hwnd);
             badgesBack = false;
+            LookForBadges();
             RemoveBadges();
 
             // A profile window opened or closed: the page's Open and Close
@@ -259,10 +261,12 @@ namespace ChromeProfileStudio
         // picture. Windows lets only Chrome set that badge, but it belongs to
         // the button: taking the button away and adding it again leaves it
         // off, with the picture read afresh. That also moves the button to
-        // the end, so it is done only when Chrome has just drawn a badge:
-        // a moment after a window opens, and on every window when a profile
-        // is added or removed (watched on this PC: one new profile brought
-        // the badge back on all open windows within the second).
+        // the end, so it is done only where a badge is seen on the button (see
+        // Badges). Chrome draws one when a window opens, and on every window
+        // when a profile is added or removed; after a restart of the PC it
+        // came later than any fixed wait, so the buttons are also looked at
+        // every few seconds. A button that cannot be found on screen is
+        // done without looking in the first two cases.
         private static readonly Dictionary<IntPtr, DateTime> badgeDue = new Dictionary<IntPtr, DateTime>();
 
         // Oldest first, so buttons put back together keep their order.
@@ -287,14 +291,78 @@ namespace ChromeProfileStudio
             badgeDue[hwnd] = DateTime.Now.AddSeconds(3);
         }
 
+        private static int ticksToLook;
+        private static List<Badges.Strip> lastStrips;
+        private static readonly HashSet<IntPtr> suspects = new HashSet<IntPtr>();
+        // A badge that will not go: tried three times, then left for a while.
+        private static readonly Dictionary<IntPtr, int> removals = new Dictionary<IntPtr, int>();
+        private static readonly Dictionary<IntPtr, DateTime> restUntil = new Dictionary<IntPtr, DateTime>();
+
+        private static void LookForBadges()
+        {
+            if (++ticksToLook < 2) return;
+            ticksToLook = 0;
+            if (dressed.Count == 0 || badgeDue.Count > 0 || renewing.Count > 0) { lastStrips = null; return; }
+
+            List<Badges.Strip> strips = Badges.Strips();
+            // Nothing moved since a look that found nothing to do.
+            bool same = lastStrips != null && suspects.Count == 0 && lastStrips.Count == strips.Count;
+            for (int i = 0; same && i < strips.Count; i++) same = strips[i].Same(lastStrips[i]);
+            lastStrips = strips;
+            if (same) return;
+
+            var seenOn = new Dictionary<string, bool?>(StringComparer.Ordinal);
+            foreach (IntPtr hwnd in new List<IntPtr>(dressed.Keys))
+            {
+                bool? badge = BadgeOn(hwnd, strips, seenOn);
+                if (badge != true)
+                {
+                    suspects.Remove(hwnd);
+                    if (badge == false) { removals.Remove(hwnd); restUntil.Remove(hwnd); }
+                    continue;
+                }
+                DateTime rest;
+                if (restUntil.TryGetValue(hwnd, out rest) && DateTime.Now < rest) { suspects.Remove(hwnd); continue; }
+                // Seen twice running: a button sliding or fading is not it.
+                if (suspects.Add(hwnd)) continue;
+                suspects.Remove(hwnd);
+                int tried;
+                removals.TryGetValue(hwnd, out tried);
+                if (tried >= 3) { removals.Remove(hwnd); restUntil[hwnd] = DateTime.Now.AddMinutes(5); continue; }
+                removals[hwnd] = tried + 1;
+                if (!buttonOrder.Contains(hwnd)) buttonOrder.Add(hwnd);
+                badgeDue[hwnd] = DateTime.Now;
+            }
+        }
+
+        private static bool? BadgeOn(IntPtr hwnd, List<Badges.Strip> strips, Dictionary<string, bool?> seenOn)
+        {
+            string appId = ReadAppId(null, hwnd);
+            Wearing wear;
+            if (appId == null || !byAppId.TryGetValue(appId, out wear)) return null;
+            bool? badge;
+            if (seenOn.TryGetValue(appId, out badge)) return badge;
+            try
+            {
+                if (wear.Face == null) wear.Face = Badges.FaceOf(wear.IconPath);
+                badge = Badges.Worn(strips, wear.Face);
+            }
+            catch { badge = null; }
+            seenOn[appId] = badge;
+            return badge;
+        }
+
         // Never called while the windows are being listed: putting a button
         // back there cut the list short, and only the front window was done.
         private static void RemoveBadges()
         {
             if (badgeDue.Count == 0) return;
             foreach (DateTime due in badgeDue.Values) if (DateTime.Now < due) return;
+            // A button seen to be clean stays where it is.
+            List<Badges.Strip> strips = Badges.Strips();
+            var seenOn = new Dictionary<string, bool?>(StringComparer.Ordinal);
             foreach (IntPtr hwnd in buttonOrder)
-                if (badgeDue.ContainsKey(hwnd) && !renewing.Contains(hwnd)) renewing.Enqueue(hwnd);
+                if (badgeDue.ContainsKey(hwnd) && !renewing.Contains(hwnd) && BadgeOn(hwnd, strips, seenOn) != false) renewing.Enqueue(hwnd);
             badgeDue.Clear();
             if (renewTimer == null)
             {
