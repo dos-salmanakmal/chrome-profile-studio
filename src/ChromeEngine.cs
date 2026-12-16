@@ -279,7 +279,7 @@ namespace ChromeProfileStudio
         // app once painted there for another profile. Chrome's list and the
         // profile's own settings can disagree about the photo while Chrome
         // runs; an open window goes by the profile's settings.
-        private static string GooglePhotoOf(ProfileEntry profile, Dictionary<string, object> info)
+        internal static string GooglePhotoOf(ProfileEntry profile, Dictionary<string, object> info)
         {
             try
             {
@@ -305,7 +305,7 @@ namespace ChromeProfileStudio
         private static readonly Dictionary<string, KeyValuePair<DateTime, bool>> photoSeen =
             new Dictionary<string, KeyValuePair<DateTime, bool>>(StringComparer.OrdinalIgnoreCase);
 
-        private static bool IsOn(Dictionary<string, object> values, string key)
+        internal static bool IsOn(Dictionary<string, object> values, string key)
         {
             object value;
             return values.TryGetValue(key, out value) && value is bool && (bool)value;

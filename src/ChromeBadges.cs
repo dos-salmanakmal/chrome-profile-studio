@@ -52,7 +52,18 @@ namespace ChromeProfileStudio
                 foreach (var pair in Jsn.Path(state, "profile", "info_cache"))
                 {
                     var info = pair.Value as Dictionary<string, object>;
-                    if (info == null || !Taskbar.HasPicture(Path.Combine(root, pair.Key))) continue;
+                    if (info == null) continue;
+                    if (!Taskbar.HasPicture(Path.Combine(root, pair.Key)))
+                    {
+                        // Chrome's list lost the Google photo although the
+                        // profile is still set to wear it: its toolbar, its
+                        // taskbar badge and this app then all differ.
+                        var own = new ProfileEntry { UserDataDir = root, ProfileDir = pair.Key };
+                        if (ChromeData.IsOn(info, "use_gaia_picture") || ChromeData.GooglePhotoOf(own, info) == null) continue;
+                        info["use_gaia_picture"] = true;
+                        change = true;
+                        continue;
+                    }
                     bool signedIn = !String.IsNullOrEmpty(Jsn.Str(info, "gaia_id")) ||
                                     !String.IsNullOrEmpty(Jsn.Str(info, "gaia_picture_file_name"));
                     object now;
@@ -69,6 +80,7 @@ namespace ChromeProfileStudio
                     Jsn.Write(statePath, state);
                     written = File.GetLastWriteTimeUtc(statePath);
                 }
+                Pictures.ClearLeftovers(ChromeData.ListAll());
                 checkedState = written;
                 picturesChanged = false;
             }

@@ -584,6 +584,40 @@ namespace ChromeProfileStudio
             try { Keep(imagePath, sourceSha); } catch { }
         }
 
+        // A slot keeps the picture painted on it after the last profile using
+        // it is parked or deleted. When a profile this app gave no picture sits
+        // there, Chrome would show it that old icon: Chrome's own goes back.
+        // Only with Chrome closed. Parked profiles have their kept copies.
+        public static void ClearLeftovers(List<ProfileEntry> everyone)
+        {
+            foreach (ProfileEntry profile in everyone)
+            {
+                try
+                {
+                    int slot = profile.AvatarIndex;
+                    if (profile.Legacy || !AvatarCatalog.IsPictureIndex(slot) || AppRecord.For(profile.Key).HasPicture) continue;
+                    bool inUse = false;
+                    foreach (ProfileEntry other in everyone)
+                    {
+                        ProfileNote note = AppRecord.For(other.Key);
+                        if (SameChrome(other, profile) && note.HasPicture && (note.AvatarIndex == slot || other.AvatarIndex == slot)) inUse = true;
+                    }
+                    if (inUse) continue;
+                    string file = AvatarCatalog.FileForIndex(slot);
+                    string slotPath = Path.Combine(AvatarsFolder(profile.UserDataDir), file);
+                    string manifestPath = Path.Combine(BackupFolder(profile.UserDataDir), file + ".manifest.json");
+                    string original = Path.Combine(BackupFolder(profile.UserDataDir), "original_" + file);
+                    if (!File.Exists(manifestPath)) continue;
+                    // Without a saved original Chrome fetches its own again.
+                    if (File.Exists(original)) File.Copy(original, slotPath, true);
+                    else if (File.Exists(slotPath)) File.Delete(slotPath);
+                    File.Delete(manifestPath);
+                    if (File.Exists(original)) File.Delete(original);
+                }
+                catch { }
+            }
+        }
+
         public static string RestorePicture(ProfileEntry profile, List<ProfileEntry> everyone)
         {
             string avatarsFolder = AvatarsFolder(profile.UserDataDir);
