@@ -1063,6 +1063,14 @@ namespace ChromeProfileStudio
 
         private static Image Thumbnail(ProfileEntry profile)
         {
+            if (profile.GooglePhoto != null)
+                try
+                {
+                    using (var stream = new FileStream(profile.GooglePhoto, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    using (Image photo = Image.FromStream(stream))
+                        return RoundThumb(photo, 44);
+                }
+                catch { }
             try
             {
                 string file = AvatarCatalog.FileForIndex(profile.AvatarIndex);

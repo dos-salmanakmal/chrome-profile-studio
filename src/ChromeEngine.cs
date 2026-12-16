@@ -160,6 +160,7 @@ namespace ChromeProfileStudio
         public string ProfileDir;     // folder name inside it, e.g. "Profile 63"
         public string Name;
         public int AvatarIndex;
+        public string GooglePhoto;    // the account photo Chrome shows for it, or null
         public bool Legacy;           // isolated profile from the old numbered mode
         public string Website = "";   // remembered by this app, not by Chrome
         public string FolderPath { get { return Path.Combine(UserDataDir, ProfileDir); } }
@@ -255,7 +256,9 @@ namespace ChromeProfileStudio
                 string name = Jsn.Str(info, "name");
                 int avatar = AvatarCatalog.IndexFromIconUrl(Jsn.Str(info, "avatar_icon"));
                 if (main) ChromeLive.Overlay(pair.Key, ref name, ref avatar);
-                list.Add(MakeEntry(userDataDir, pair.Key, name, avatar, legacy));
+                ProfileEntry listed = MakeEntry(userDataDir, pair.Key, name, avatar, legacy);
+                listed.GooglePhoto = GooglePhotoOf(listed, info);
+                list.Add(listed);
             }
             if (main)
             {
@@ -269,6 +272,43 @@ namespace ChromeProfileStudio
                 }
             }
             return list;
+        }
+
+        // A profile signed in to Google usually wears its account's photo. It
+        // still has a picture slot underneath, which may hold a picture this
+        // app once painted there for another profile. Chrome's list and the
+        // profile's own settings can disagree about the photo while Chrome
+        // runs; an open window goes by the profile's settings.
+        private static string GooglePhotoOf(ProfileEntry profile, Dictionary<string, object> info)
+        {
+            try
+            {
+                string file = Jsn.Str(info, "gaia_picture_file_name");
+                if (String.IsNullOrEmpty(file) || AppRecord.For(profile.Key).HasPicture) return null;
+                string path = Path.Combine(profile.FolderPath, Path.GetFileName(file));
+                if (!File.Exists(path)) return null;
+                if (IsOn(info, "use_gaia_picture")) return path;
+                string prefs = Path.Combine(profile.FolderPath, "Preferences");
+                if (!File.Exists(prefs)) return null;
+                // The list is read often and this file can be large.
+                DateTime written = File.GetLastWriteTimeUtc(prefs);
+                KeyValuePair<DateTime, bool> seen;
+                lock (photoSeen)
+                    if (photoSeen.TryGetValue(prefs, out seen) && seen.Key == written) return seen.Value ? path : null;
+                bool on = IsOn(Jsn.Path(Jsn.Read(prefs), "profile"), "using_gaia_avatar");
+                lock (photoSeen) photoSeen[prefs] = new KeyValuePair<DateTime, bool>(written, on);
+                return on ? path : null;
+            }
+            catch { return null; }
+        }
+
+        private static readonly Dictionary<string, KeyValuePair<DateTime, bool>> photoSeen =
+            new Dictionary<string, KeyValuePair<DateTime, bool>>(StringComparer.OrdinalIgnoreCase);
+
+        private static bool IsOn(Dictionary<string, object> values, string key)
+        {
+            object value;
+            return values.TryGetValue(key, out value) && value is bool && (bool)value;
         }
 
         private static ProfileEntry MakeEntry(string userDataDir, string dir, string name, int avatar, bool legacy)
