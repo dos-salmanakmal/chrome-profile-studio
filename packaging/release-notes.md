@@ -1,10 +1,12 @@
-## What's new since v1.7.0
+## What's new since v1.7.9
 
-- **Clean taskbar pictures:** Chrome no longer draws its small badge over them. Close all Chrome windows once after updating.
-- **Parking** takes a profile out of Chrome's own profile list straight away, even while Chrome is open.
-- **Websites** set for new profiles open once, and the shared one now opens for every new profile.
-- **Project tags** no longer double up after a restart.
-- **17 new role icons**, easier to read at taskbar size.
+- **Open website:** open one address in many profiles at once. Tick them, or use **···** on a project.
+- **New app icon**, and a tidier toolbar above the profile list.
+- **Unparking** no longer opens the profiles by itself.
+- **Pictures stay** when a project is parked and brought back.
+- **Google photos** look the same in the app, in Chrome and on the taskbar, and no longer use up one of the 29 icons.
+- **Safer profiles:** a new profile never reuses a deleted one's folder, which could make Chrome delete it.
+- **New Owner icon**, and a New project button on the Add profiles page.
 
 ## Download
 
