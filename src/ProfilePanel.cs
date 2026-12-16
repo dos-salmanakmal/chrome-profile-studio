@@ -176,7 +176,6 @@ namespace ChromeProfileStudio
 
                 var slots = new List<object>();
                 string slotLine = "";
-                int withIcons = 0;
                 int freeSlots = 0;
                 if (rows.Count > 0)
                 {
@@ -189,7 +188,6 @@ namespace ChromeProfileStudio
                         foreach (ProfileEntry p in map[slot])
                             if (AppRecord.For(p.Key).HasPicture) wearers.Add(p.Name);
                         if (wearers.Count == 0) continue;
-                        withIcons++;
                         var item = new Dictionary<string, object>();
                         item["slot"] = slot;
                         item["wearers"] = String.Join(", ", wearers.ToArray());
@@ -197,7 +195,7 @@ namespace ChromeProfileStudio
                         slots.Add(item);
                     }
                     freeSlots = Pictures.WritableSlotCount(rows, root);
-                    slotLine = withIcons + " of " + AvatarCatalog.SlotCount + " icons in use  -  " + freeSlots + " slots free";
+                    slotLine = (AvatarCatalog.SlotCount - freeSlots) + " of " + AvatarCatalog.SlotCount + " icons in use  -  " + freeSlots + " free";
                 }
                 payload["slots"] = slots;
                 payload["slotSummary"] = slotLine;
@@ -205,7 +203,7 @@ namespace ChromeProfileStudio
                 // The Overview page carries four figures now, where the
                 // sidebar used to carry them. They are counted here so the
                 // cards can never disagree with the pages behind them.
-                payload["slotsUsed"] = withIcons;
+                payload["slotsUsed"] = rows.Count == 0 ? 0 : AvatarCatalog.SlotCount - freeSlots;
                 payload["slotsFree"] = freeSlots;
                 payload["slotCount"] = AvatarCatalog.SlotCount;
                 payload["keptTotal"] = Archive.Humanise(Archive.TotalBytes());
@@ -213,8 +211,8 @@ namespace ChromeProfileStudio
                 // Counted the same way the Icons panel counts, so the two
                 // never contradict each other on screen.
                 payload["summary"] = String.Format(CultureInfo.CurrentCulture,
-                    "{0} profiles. {1} of Chrome's {2} picture slots carry an icon. Archive holds {3}.",
-                    rows.Count, withIcons, AvatarCatalog.SlotCount, Archive.Humanise(Archive.TotalBytes()));
+                    "{0} profiles. {1} of Chrome's {2} picture slots are in use. Archive holds {3}.",
+                    rows.Count, payload["slotsUsed"], AvatarCatalog.SlotCount, Archive.Humanise(Archive.TotalBytes()));
                 payload["ok"] = true;
             }
             catch (Exception error)

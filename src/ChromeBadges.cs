@@ -49,6 +49,7 @@ namespace ChromeProfileStudio
 
                 var state = Jsn.Read(statePath);
                 bool change = false;
+                var freed = new List<ProfileEntry>();
                 foreach (var pair in Jsn.Path(state, "profile", "info_cache"))
                 {
                     var info = pair.Value as Dictionary<string, object>;
@@ -59,9 +60,18 @@ namespace ChromeProfileStudio
                         // profile is still set to wear it: its toolbar, its
                         // taskbar badge and this app then all differ.
                         var own = new ProfileEntry { UserDataDir = root, ProfileDir = pair.Key };
-                        if (ChromeData.IsOn(info, "use_gaia_picture") || ChromeData.GooglePhotoOf(own, info) == null) continue;
-                        info["use_gaia_picture"] = true;
-                        change = true;
+                        if (ChromeData.GooglePhotoOf(own, info) == null) continue;
+                        if (!ChromeData.IsOn(info, "use_gaia_picture")) { info["use_gaia_picture"] = true; change = true; }
+                        if (HidesSlot(own, info))
+                        {
+                            // The slot under the photo is never seen: let it go.
+                            // With Chrome's grey default there, Chrome also
+                            // prefers the photo whatever else is set.
+                            info["avatar_icon"] = AvatarCatalog.IconUrl(AvatarCatalog.PlaceholderIndex);
+                            info["is_using_default_avatar"] = true;
+                            freed.Add(own);
+                            change = true;
+                        }
                         continue;
                     }
                     bool signedIn = !String.IsNullOrEmpty(Jsn.Str(info, "gaia_id")) ||
@@ -78,6 +88,14 @@ namespace ChromeProfileStudio
                     ChromeData.BackUpOnce(statePath);
                     ChromeLive.Recheck();
                     if (ChromeLive.MainRunning() || InUse(root)) return;
+                    foreach (ProfileEntry own in freed)
+                    {
+                        string prefPath = Path.Combine(own.FolderPath, "Preferences");
+                        var prefs = Jsn.Read(prefPath);
+                        Jsn.Child(prefs, "profile")["avatar_index"] = AvatarCatalog.PlaceholderIndex;
+                        Jsn.Child(prefs, "profile")["using_default_avatar"] = true;
+                        Jsn.Write(prefPath, prefs);
+                    }
                     Jsn.Write(statePath, state);
                     written = File.GetLastWriteTimeUtc(statePath);
                 }
@@ -86,6 +104,15 @@ namespace ChromeProfileStudio
                 picturesChanged = false;
             }
             catch { }       // tried again on the next look
+        }
+
+        // A picture slot held by a profile whose own settings say it wears its
+        // Google photo.
+        private static bool HidesSlot(ProfileEntry profile, Dictionary<string, object> info)
+        {
+            if (!AvatarCatalog.IsPictureIndex(AvatarCatalog.IndexFromIconUrl(Jsn.Str(info, "avatar_icon")))) return false;
+            string prefs = Path.Combine(profile.FolderPath, "Preferences");
+            return File.Exists(prefs) && ChromeData.IsOn(Jsn.Path(Jsn.Read(prefs), "profile"), "using_gaia_avatar");
         }
 
         // Earlier versions could put a profile in a folder Chrome had marked for
