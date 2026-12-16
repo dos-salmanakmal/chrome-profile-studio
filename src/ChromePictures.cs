@@ -415,6 +415,95 @@ namespace ChromeProfileStudio
             }
         }
 
+        // ---------------------------------------------- the app's own copies --
+        // Every picture in use is also kept here, named by the hash of the file
+        // it came from. Parking once remembered only where that file was, so a
+        // profile whose file had been moved or replaced came back plain.
+        public static string LibraryFolder { get { return Path.Combine(Path.GetDirectoryName(AppRecord.FilePath), "Pictures"); } }
+
+        private static string KeptCopy(string sourceSha)
+        {
+            if (String.IsNullOrEmpty(sourceSha) || !Directory.Exists(LibraryFolder)) return null;
+            string[] found = Directory.GetFiles(LibraryFolder, sourceSha + ".*");
+            foreach (string path in found)
+                if (!path.EndsWith(".new", StringComparison.OrdinalIgnoreCase)) return path;
+            return null;
+        }
+
+        // The hash a picture is known by. A kept copy answers with its name, as
+        // it may have been saved from the slot rather than the original file.
+        private static string SourceShaOf(string imagePath)
+        {
+            string folder = Path.GetDirectoryName(Path.GetFullPath(imagePath));
+            return String.Equals(folder, Path.GetFullPath(LibraryFolder), StringComparison.OrdinalIgnoreCase)
+                ? Path.GetFileNameWithoutExtension(imagePath) : Sha(imagePath);
+        }
+
+        private static void Keep(string file, string sourceSha)
+        {
+            if (String.IsNullOrEmpty(sourceSha) || KeptCopy(sourceSha) != null) return;
+            Directory.CreateDirectory(LibraryFolder);
+            string target = Path.Combine(LibraryFolder, sourceSha + Path.GetExtension(file).ToLowerInvariant());
+            File.Copy(file, target + ".new", true);
+            File.Move(target + ".new", target);
+        }
+
+        // Where a remembered picture can be read from now, or null. The kept
+        // copy comes first: the file at the old path may hold other art by now.
+        public static string Locate(string picturePath, string sourceSha)
+        {
+            try
+            {
+                string kept = KeptCopy(sourceSha);
+                if (kept != null) return kept;
+            }
+            catch { }
+            return !String.IsNullOrEmpty(picturePath) && File.Exists(picturePath) ? picturePath : null;
+        }
+
+        // For a profile that came back with no slot free: it goes plain, but the
+        // picture stays with it for the next time it is parked and brought back.
+        public static void Remember(ProfileEntry profile, string picture)
+        {
+            ProfileNote note = AppRecord.For(profile.Key);
+            if (note.HasPicture) return;
+            note.PicturePath = picture;
+            AppRecord.Save();
+        }
+
+        // For pictures given before copies were kept. When the original file
+        // is gone or changed, the picture is taken from the profile itself.
+        public static void KeepAll(List<ProfileEntry> everyone)
+        {
+            foreach (ProfileEntry profile in everyone)
+            {
+                try
+                {
+                    ProfileNote note = AppRecord.For(profile.Key);
+                    if (String.IsNullOrEmpty(note.SourceSha) || KeptCopy(note.SourceSha) != null) continue;
+                    string slotFile = AvatarCatalog.FileForIndex(note.AvatarIndex);
+                    string slotPath = slotFile == null ? null : Path.Combine(AvatarsFolder(profile.UserDataDir), slotFile);
+                    if (File.Exists(note.PicturePath) && SameHash(Sha(note.PicturePath), note.SourceSha))
+                        Keep(note.PicturePath, note.SourceSha);
+                    else if (slotPath != null && File.Exists(slotPath) && SameHash(Sha(slotPath), note.PictureSha))
+                        Keep(slotPath, note.SourceSha);
+                }
+                catch { }
+            }
+            foreach (ArchivedProfile entry in Archive.All())
+            {
+                try
+                {
+                    if (!String.IsNullOrEmpty(entry.SourceSha) && File.Exists(entry.PicturePath) &&
+                        KeptCopy(entry.SourceSha) == null && SameHash(Sha(entry.PicturePath), entry.SourceSha))
+                        Keep(entry.PicturePath, entry.SourceSha);
+                }
+                catch { }
+            }
+        }
+
+        private static bool SameHash(string a, string b) { return String.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+
         public static void ApplyPicture(ProfileEntry profile, string imagePath, string chromeExe,
             List<ProfileEntry> everyone)
         {
@@ -423,7 +512,7 @@ namespace ChromeProfileStudio
                 throw new ArgumentException("Choose a PNG, ICO, JPG or BMP image.");
 
             if (!File.Exists(imagePath)) throw new FileNotFoundException("That picture file is gone.", imagePath);
-            string sourceSha = Sha(imagePath);
+            string sourceSha = SourceShaOf(imagePath);
 
             // A profile already wearing this exact picture lends its slot, so
             // the same role icon never costs a second one.
@@ -492,6 +581,7 @@ namespace ChromeProfileStudio
             note.SourceSha = sourceSha;
             note.AvatarIndex = slot;
             AppRecord.Save();
+            try { Keep(imagePath, sourceSha); } catch { }
         }
 
         public static string RestorePicture(ProfileEntry profile, List<ProfileEntry> everyone)
@@ -636,8 +726,9 @@ namespace ChromeProfileStudio
                         continue;
                     }
 
-                    if (!File.Exists(note.PicturePath)) continue;
-                    ApplyPicture(profile, note.PicturePath, chromeExe, everyone);
+                    string picture = Locate(note.PicturePath, note.SourceSha);
+                    if (picture == null) continue;
+                    ApplyPicture(profile, picture, chromeExe, everyone);
                     fixedCount++;
                 }
             }

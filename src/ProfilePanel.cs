@@ -1006,15 +1006,17 @@ namespace ChromeProfileStudio
             {
                 ProfileEntry made = Archive.Bring(entry, name, null);
                 string note = "";
-                if (!String.IsNullOrEmpty(entry.PicturePath) && File.Exists(entry.PicturePath))
+                string art = Pictures.Locate(entry.PicturePath, entry.SourceSha);
+                if (art != null)
                 {
                     try
                     {
-                        Pictures.ApplyPicture(made, entry.PicturePath, ChromeExe, ChromeData.ListAll());
+                        Pictures.ApplyPicture(made, art, ChromeExe, ChromeData.ListAll());
                         note = " Its picture is back on.";
                     }
                     catch
                     {
+                        Pictures.Remember(made, art);
                         note = " No picture slot was free, so it came back plain - the picture is remembered.";
                     }
                 }
@@ -1107,8 +1109,9 @@ namespace ChromeProfileStudio
         {
             try
             {
-                if (!String.IsNullOrEmpty(entry.PicturePath) && File.Exists(entry.PicturePath))
-                    using (Bitmap square = Pictures.LoadSquare(entry.PicturePath, 88))
+                string art = Pictures.Locate(entry.PicturePath, entry.SourceSha);
+                if (art != null)
+                    using (Bitmap square = Pictures.LoadSquare(art, 88))
                         return RoundThumb(square, 44);
             }
             catch { }

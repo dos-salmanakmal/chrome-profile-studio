@@ -393,6 +393,7 @@ namespace ChromeProfileStudio
                 if (restored > 0) SetStatus(restored + " profile picture(s) had been reset by Chrome and were put back.");
             }
             catch { }
+            try { Pictures.KeepAll(ChromeData.ListAll()); } catch { }
             // Gives each open profile window its picture on the taskbar.
             Taskbar.StartWatching();
             Taskbar.OpenChanged += delegate { UiInvoke("profilesChanged"); };

@@ -377,8 +377,9 @@ namespace ChromeProfileStudio
             var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (ArchivedProfile entry in chosen)
             {
-                if (String.IsNullOrEmpty(entry.PicturePath) || !File.Exists(entry.PicturePath)) continue;
-                string sha = String.IsNullOrEmpty(entry.SourceSha) ? Pictures.Sha(entry.PicturePath) : entry.SourceSha;
+                string picture = Pictures.Locate(entry.PicturePath, entry.SourceSha);
+                if (picture == null) continue;
+                string sha = String.IsNullOrEmpty(entry.SourceSha) ? Pictures.Sha(picture) : entry.SourceSha;
                 if (onSlots.Contains(sha)) continue;
                 wanted.Add(sha);
             }
@@ -390,8 +391,9 @@ namespace ChromeProfileStudio
                 var granted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (ArchivedProfile entry in chosen)
                 {
-                    if (String.IsNullOrEmpty(entry.PicturePath) || !File.Exists(entry.PicturePath)) continue;
-                    string sha = String.IsNullOrEmpty(entry.SourceSha) ? Pictures.Sha(entry.PicturePath) : entry.SourceSha;
+                    string picture = Pictures.Locate(entry.PicturePath, entry.SourceSha);
+                    if (picture == null) continue;
+                    string sha = String.IsNullOrEmpty(entry.SourceSha) ? Pictures.Sha(picture) : entry.SourceSha;
                     if (onSlots.Contains(sha) || granted.Contains(sha)) continue;
                     if (spare > 0) { granted.Add(sha); spare--; }
                     else plan.WithoutPicture.Add(entry.Name);
@@ -433,10 +435,11 @@ namespace ChromeProfileStudio
                 try { made = Archive.Bring(entry, name, null, intoDir); }
                 catch (Exception error) { said.Add("Could not bring back " + entry.Name + ": " + error.Message); continue; }
 
-                if (!String.IsNullOrEmpty(entry.PicturePath) && File.Exists(entry.PicturePath))
+                string art = Pictures.Locate(entry.PicturePath, entry.SourceSha);
+                if (art != null)
                 {
-                    try { Pictures.ApplyPicture(made, entry.PicturePath, chromeExe, ChromeData.ListAll()); }
-                    catch { plain.Add(name); }
+                    try { Pictures.ApplyPicture(made, art, chromeExe, ChromeData.ListAll()); }
+                    catch { plain.Add(name); Pictures.Remember(made, art); }
                 }
 
                 if (entry.HadShortcut && !String.IsNullOrEmpty(chromeExe))
