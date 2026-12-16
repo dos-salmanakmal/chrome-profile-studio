@@ -408,9 +408,11 @@ namespace ChromeProfileStudio
             return Reopen(project, chosen, chromeExe, null);
         }
 
-        // With Chrome running, each profile is opened as it comes back: that
-        // is how the running Chrome takes it in (it reads the name and the
-        // picture from the profile's own Preferences).
+        // Profiles come back without a window; Open starts them. A running
+        // Chrome takes one in when it is first opened (it reads the name and
+        // the picture from the profile's own Preferences), and its menu lists
+        // the rest once Chrome has closed. Only one that was picked in Chrome's
+        // own menu, which is what intoDir means, opens straight away.
         public static List<string> Reopen(Project project, List<ArchivedProfile> chosen, string chromeExe, string intoDir)
         {
             var said = new List<string>();
@@ -459,7 +461,7 @@ namespace ChromeProfileStudio
                 opened.Add(made);
             }
 
-            if (live)
+            if (live && intoDir != null)
                 foreach (ProfileEntry made in opened) ChromeLive.Launch(chromeExe, made);
 
             said.Add(chosen.Count == 1 ? "1 profile is back." : chosen.Count + " profiles are back.");

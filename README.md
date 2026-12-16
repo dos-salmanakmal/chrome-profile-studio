@@ -32,7 +32,7 @@ for profiles in a project. A project bar has **Open / Close project** and
 **Park project**. Dots show each profile: open, no window, or parked.
 
 **Parking** takes a profile out of Chrome but keeps its tabs, cookies and logins;
-**Unpark** brings it back. Chrome can stay open for all of this.
+**Unpark** brings it back, ready to open. Chrome can stay open for all of this.
 
 ## Add profiles
 

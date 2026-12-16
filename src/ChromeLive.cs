@@ -694,6 +694,7 @@ namespace ChromeProfileStudio
         // runs. The profile's own data has already left this folder: what is
         // opened here is an empty stand-in, and Chrome deletes only that.
         private const string StandInMark = "Profile Studio stand-in.txt";
+        private static readonly Dictionary<string, DateTime> unlisted = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, int> dropTries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         private static bool IsStandIn(string folder) { return File.Exists(Path.Combine(folder, StandInMark)); }
@@ -719,6 +720,16 @@ namespace ChromeProfileStudio
             if (String.IsNullOrEmpty(chromeExe) || !File.Exists(chromeExe)) return;
             // Chrome on its way out is left alone; Apply does the rest then.
             if (Taskbar.WindowsOfProcesses(MainChromePids()).Count == 0) return;
+            // Unparked and parked again without ever being opened: Chrome does
+            // not know it. Its list on disk runs a little behind, hence the wait.
+            if (!ChromeLists(dir))
+            {
+                DateTime first;
+                if (!unlisted.TryGetValue(dir, out first)) { unlisted[dir] = DateTime.UtcNow; return; }
+                if ((DateTime.UtcNow - first).TotalSeconds >= 15) { unlisted.Remove(dir); MarkDropped(dir); }
+                return;
+            }
+            unlisted.Remove(dir);
             int tries;
             dropTries.TryGetValue(dir, out tries);
             if (tries >= 3) return;

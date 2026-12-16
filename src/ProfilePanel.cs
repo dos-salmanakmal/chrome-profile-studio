@@ -667,25 +667,18 @@ namespace ChromeProfileStudio
             if (project == null) return "That project is gone.";
             List<ArchivedProfile> parked = Archive.InProject(project.Id);
             string said = null;
-            var reopened = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (parked.Count > 0)
             {
-                var before = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (ProfileEntry was in Projects.Members(project, ChromeData.ListAll())) before.Add(was.Key);
                 var ids = new List<string>();
                 foreach (ArchivedProfile entry in parked) ids.Add(entry.Id);
                 said = ReopenMembers(project.Id, String.Join("\u0001", ids.ToArray()));
-                foreach (ProfileEntry now in Projects.Members(project, ChromeData.ListAll()))
-                    if (!before.Contains(now.Key)) reopened.Add(now.Key);
             }
-            // Members that were already in Chrome but have no window start
-            // too; ones with windows come to the front.
+            // Members without a window start; the others come to the front.
             rows = ChromeData.ListAll();
             List<ProfileEntry> members = Projects.Members(project, rows);
             int shown = 0;
             foreach (ProfileEntry profile in members)
             {
-                if (reopened.Contains(profile.Key)) { shown++; continue; }
                 List<IntPtr> windows = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile));
                 if (windows.Count == 0) { try { ChromeLive.Launch(ChromeExe, profile); } catch { } }
                 foreach (IntPtr window in windows) Taskbar.BringToFront(window);
@@ -843,7 +836,7 @@ namespace ChromeProfileStudio
             if (project == null) return "That project is gone.";
             List<ArchivedProfile> chosen = FindArchived(ids);
             if (chosen.Count == 0) return "Tick the profiles you want back first.";
-            // Chrome can stay open: each profile is opened as it comes back.
+            // Chrome can stay open. They come back without opening.
 
             string root = rows.Count > 0 ? rows[0].UserDataDir : ChromeData.UserDataRoot;
             ReopenPlan plan = Projects.Plan(project, chosen, rows, root);
