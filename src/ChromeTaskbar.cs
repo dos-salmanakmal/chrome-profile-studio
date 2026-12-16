@@ -39,6 +39,7 @@ namespace ChromeProfileStudio
             using (Bitmap square = Pictures.LoadSquare(picturePath, 256))
                 IcoWriter.Save(square, iconPath);
             SyncChromeIcon(profile.FolderPath, iconPath);
+            Badges.PicturesChanged();
             iconsStale = true;
             Forget();
         }
@@ -83,6 +84,8 @@ namespace ChromeProfileStudio
             for (int i = 0; i < x.Length; i++) if (x[i] != y[i]) return false;
             return true;
         }
+
+        public static bool HasPicture(string profileFolder) { return File.Exists(Path.Combine(profileFolder, IconFile)); }
 
         public static void Remove(ProfileEntry profile)
         {

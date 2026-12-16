@@ -17,9 +17,79 @@ namespace ChromeProfileStudio
     // The look is at the taskbar strip only, kept in memory and dropped.
     internal static class Badges
     {
+        // ------------------------------------------------ never drawn at all --
+        // Chrome draws no badge for a profile set to wear its Google account's
+        // photo while there is no photo; its menu and toolbar then show the
+        // ordinary picture, which is the one this app put there. Measured on
+        // Chrome 158, 16 Dec 2026: no badge on opening, after a restart, or
+        // when profiles come and go, with this app running or not.
+        //
+        // The setting is in Chrome's Local State, so it can only be written
+        // while Chrome is closed. Until then, for a picture given or a profile
+        // made while Chrome is open, badges are cleared by sight (below).
+        //
+        // A profile signed in to Google has a real photo, which would take the
+        // place of the app's picture: that one keeps the setting off.
+        private static DateTime checkedState = DateTime.MinValue;
+        private static bool picturesChanged = true;
+
+        public static void PicturesChanged() { picturesChanged = true; }
+
+        // Called often: does nothing unless Chrome is closed and something
+        // has changed since last time.
+        public static void Prevent()
+        {
+            try
+            {
+                string root = ChromeData.UserDataRoot;
+                string statePath = Path.Combine(root, "Local State");
+                if (!File.Exists(statePath) || InUse(root)) return;
+                DateTime written = File.GetLastWriteTimeUtc(statePath);
+                if (!picturesChanged && written == checkedState) return;
+
+                var state = Jsn.Read(statePath);
+                bool change = false;
+                foreach (var pair in Jsn.Path(state, "profile", "info_cache"))
+                {
+                    var info = pair.Value as Dictionary<string, object>;
+                    if (info == null || !Taskbar.HasPicture(Path.Combine(root, pair.Key))) continue;
+                    bool signedIn = !String.IsNullOrEmpty(Jsn.Str(info, "gaia_id")) ||
+                                    !String.IsNullOrEmpty(Jsn.Str(info, "gaia_picture_file_name"));
+                    object now;
+                    bool on = info.TryGetValue("use_gaia_picture", out now) && now is bool && (bool)now;
+                    if (on == !signedIn) continue;
+                    info["use_gaia_picture"] = !signedIn;
+                    change = true;
+                }
+                if (change)
+                {
+                    ChromeData.BackUpOnce(statePath);
+                    ChromeLive.Recheck();
+                    if (ChromeLive.MainRunning() || InUse(root)) return;
+                    Jsn.Write(statePath, state);
+                    written = File.GetLastWriteTimeUtc(statePath);
+                }
+                checkedState = written;
+                picturesChanged = false;
+            }
+            catch { }       // tried again on the next look
+        }
+
         // The app is not DPI aware, so Windows hands it the taskbar as if at
         // 100%, where a button's picture is 24 pixels.
         private const int Side = 24;
+
+        // Chrome holds "lockfile" open for exactly as long as it runs. A power
+        // cut can leave one behind that nobody holds.
+        private static bool InUse(string root)
+        {
+            string path = Path.Combine(root, "lockfile");
+            if (!File.Exists(path)) return false;
+            try { using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { } }
+            catch (FileNotFoundException) { return false; }
+            catch { return true; }
+            return ChromeLive.MainRunning();
+        }
 
         internal sealed class Face
         {

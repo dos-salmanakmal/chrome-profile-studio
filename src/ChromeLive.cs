@@ -192,6 +192,7 @@ namespace ChromeProfileStudio
             if (String.IsNullOrEmpty(chromeExe) || !File.Exists(chromeExe)) return;
             string args = "--user-data-dir=\"" + profile.UserDataDir + "\" --profile-directory=\"" + profile.ProfileDir +
                           "\" --no-first-run --no-default-browser-check";
+            Badges.Prevent();      // the last moment it can be set, if Chrome is closed
             var psi = new ProcessStartInfo(chromeExe, args);
             psi.UseShellExecute = false;
             try { Process.Start(psi); } catch { }
@@ -569,7 +570,8 @@ namespace ChromeProfileStudio
 
         private static void Tick()
         {
-            if (busy || Queue().Count == 0) return;
+            if (busy) return;
+            if (Queue().Count == 0) { Badges.Prevent(); return; }
             busy = true;
             try
             {
@@ -577,6 +579,7 @@ namespace ChromeProfileStudio
                 if (!MainRunning())
                 {
                     if (Apply()) Raise("Chrome closed, so its profile list was brought up to date.");
+                    Badges.Prevent();
                     return;
                 }
                 foreach (var pair in new List<KeyValuePair<string, Pending>>(Queue()))
