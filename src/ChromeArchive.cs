@@ -181,6 +181,14 @@ namespace ChromeProfileStudio
             return handled;
         }
 
+        public static List<string> HandledDirs()
+        {
+            All();
+            var dirs = new List<string>();
+            foreach (string key in handled) dirs.Add(key.Substring(key.LastIndexOf('|') + 1));
+            return dirs;
+        }
+
         public static bool WasHandled(string key)
         {
             return !String.IsNullOrEmpty(key) && Handled().Contains(key);
@@ -524,6 +532,34 @@ namespace ChromeProfileStudio
                 if (superseded || RestoredIsLive(entry, everyone)) { Forget(entry); cleared++; }
             }
             return cleared;
+        }
+
+        // A profile whose folder is gone although Chrome still lists it was
+        // lost, not deleted. If the copy from its last parking is here, it goes
+        // back to its project as parked, wearing the picture it had last.
+        public static ArchivedProfile BringBackLost(string name, ProfileNote note, List<ProfileEntry> everyone)
+        {
+            ArchivedProfile best = null;
+            foreach (ArchivedProfile entry in All())
+            {
+                if (!String.Equals(entry.Restored && !String.IsNullOrEmpty(entry.RestoredAs) ? entry.RestoredAs : entry.Name,
+                        name, StringComparison.CurrentCultureIgnoreCase)) continue;
+                if (!entry.Restored) return null;       // parked or deleted since: nothing was lost
+                if (entry.Reason != ArchivedProfile.ReasonParked || !Directory.Exists(entry.FolderPath)) continue;
+                if (best == null || String.CompareOrdinal(entry.When, best.When) > 0) best = entry;
+            }
+            if (best == null || LooksLive(name, best.BaseName, everyone)) return null;
+            if (!String.IsNullOrEmpty(best.Project) && Projects.ById(best.Project) == null) return null;
+            best.Restored = false;
+            best.RestoredAs = "";
+            best.RestoredKey = "";
+            if (note != null && !String.IsNullOrEmpty(note.PicturePath))
+            {
+                best.PicturePath = note.PicturePath;
+                best.SourceSha = note.SourceSha;
+            }
+            Save();
+            return best;
         }
 
         public static void Forget(ArchivedProfile entry)

@@ -345,6 +345,8 @@ namespace ChromeProfileStudio
 
         public static bool IsQueued(string dir) { return Queue().ContainsKey(dir); }
 
+        public static List<string> QueuedDirs() { return new List<string>(Queue().Keys); }
+
         // The app's own view: what Chrome's list will say once the queue is in.
         public static void Overlay(string dir, ref string name, ref int avatar)
         {
@@ -393,8 +395,11 @@ namespace ChromeProfileStudio
                 if (item.Dropped)
                 {
                     // Chrome did this one itself; only the stand-in may be left.
-                    if (item.StandIn && !cache.ContainsKey(dir) && Directory.Exists(folder))
+                    if (item.StandIn && Directory.Exists(folder))
                         try { Directory.Delete(folder, true); } catch { }
+                    if (Directory.Exists(folder)) continue;
+                    cache.Remove(dir);
+                    order.RemoveAll(delegate(object o) { return String.Equals(Convert.ToString(o), dir, StringComparison.OrdinalIgnoreCase); });
                     continue;
                 }
                 if (item.Remove)
@@ -571,6 +576,7 @@ namespace ChromeProfileStudio
         private static void Tick()
         {
             if (busy) return;
+            ClearGhosts();
             if (Queue().Count == 0) { Badges.Prevent(); return; }
             busy = true;
             try
@@ -588,13 +594,18 @@ namespace ChromeProfileStudio
                     string folder = Path.Combine(ChromeData.UserDataRoot, pair.Key);
                     if (pair.Value.StandIn)
                     {
-                        // Gone, or off the list: Chrome has dealt with it.
-                        if (!Directory.Exists(folder) || !ChromeLists(pair.Key)) { MarkDropped(pair.Key); continue; }
-                        // Still whole a good while later: Chrome never took it
-                        // up. Clear it and start over.
-                        if (!IsStandIn(folder) || !FolderFree(folder) ||
-                            (DateTime.UtcNow - Directory.GetCreationTimeUtc(folder)).TotalSeconds < 60) continue;
-                        try { Directory.Delete(folder, true); } catch { continue; }
+                        // Off the list: Chrome has dealt with it.
+                        if (!ChromeLists(pair.Key)) { MarkDropped(pair.Key); continue; }
+                        // Still listed a good while later: Chrome never took it
+                        // up. Clear what is left and start over.
+                        DateTime made;
+                        if (!standInMade.TryGetValue(pair.Key, out made)) { standInMade[pair.Key] = DateTime.UtcNow; continue; }
+                        if ((DateTime.UtcNow - made).TotalSeconds < 60) continue;
+                        if (Directory.Exists(folder))
+                        {
+                            if (!IsStandIn(folder) || !FolderFree(folder)) continue;
+                            try { Directory.Delete(folder, true); } catch { continue; }
+                        }
                         pair.Value.StandIn = false;
                         SaveQueue();
                     }
@@ -610,6 +621,73 @@ namespace ChromeProfileStudio
             }
             catch { }
             finally { busy = false; }
+        }
+
+        // ------------------------------------------- entries without a folder --
+        // Chrome goes on listing a profile whose folder is gone, and opening it
+        // there would build a blank one. Such an entry is taken off the list:
+        // through the queue while Chrome runs, directly while it is closed.
+        private static readonly Dictionary<string, DateTime> ghostSeen = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, DateTime> standInMade = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static DateTime nextGhostLook = DateTime.MinValue;
+
+        private static void ClearGhosts()
+        {
+            if (DateTime.UtcNow < nextGhostLook) return;
+            nextGhostLook = DateTime.UtcNow.AddSeconds(10);
+            try
+            {
+                string root = ChromeData.UserDataRoot;
+                string statePath = Path.Combine(root, "Local State");
+                if (!File.Exists(statePath)) return;
+                var ghosts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                bool waiting = false;
+                foreach (var pair in Jsn.Path(Jsn.Read(statePath), "profile", "info_cache"))
+                {
+                    var info = pair.Value as Dictionary<string, object>;
+                    if (info == null || !pair.Key.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (IsQueued(pair.Key) || Directory.Exists(Path.Combine(root, pair.Key))) { ghostSeen.Remove(pair.Key); continue; }
+                    // Chrome lists a profile it is making a moment before its
+                    // folder is there, so it has to stay this way for a while.
+                    DateTime first;
+                    if (!ghostSeen.TryGetValue(pair.Key, out first)) { ghostSeen[pair.Key] = DateTime.UtcNow; waiting = true; continue; }
+                    if ((DateTime.UtcNow - first).TotalSeconds < 30) { waiting = true; continue; }
+                    ghosts[pair.Key] = Jsn.Str(info, "name") ?? "";
+                }
+                // All of them together: two entries can be the same profile.
+                if (waiting || ghosts.Count == 0) return;
+
+                List<ProfileEntry> everyone = ChromeData.ListAll();
+                var back = new List<string>();
+                foreach (var ghost in ghosts)
+                {
+                    // Of several entries with this name, one knows the picture.
+                    ProfileNote note = null;
+                    foreach (var same in ghosts)
+                    {
+                        if (same.Value != ghost.Value) continue;
+                        ProfileNote one = AppRecord.For(KeyOf(same.Key));
+                        if (note == null || one.HasPicture) note = one;
+                    }
+                    ArchivedProfile found = ghost.Value.Length == 0 ? null : Archive.BringBackLost(ghost.Value, note, everyone);
+                    if (found != null) back.Add(found.Name);
+                }
+                foreach (string dir in ghosts.Keys)
+                {
+                    AppRecord.Forget(KeyOf(dir));
+                    ghostSeen.Remove(dir);
+                    QueueRemove(dir);       // Apply or DropEntry does the rest
+                }
+                Raise(back.Count > 0
+                    ? "\"" + String.Join("\", \"", back.ToArray()) + "\" had lost its folder, so its saved copy is back, parked."
+                    : "Old entries were taken out of Chrome's profile list.");
+            }
+            catch { }
+        }
+
+        private static string KeyOf(string dir)
+        {
+            return new ProfileEntry { UserDataDir = ChromeData.UserDataRoot, ProfileDir = dir }.Key;
         }
 
         // Takes a parked or moved profile out of Chrome's menu while Chrome
@@ -656,6 +734,7 @@ namespace ChromeProfileStudio
             if (!Queue().TryGetValue(dir, out item) || !item.Remove) return;
             item.StandIn = true;
             SaveQueue();
+            standInMade[dir] = DateTime.UtcNow;
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, StandInMark), "Made by Chrome Profile Studio to clear an old entry from Chrome's menu.");
             var profile = new Dictionary<string, object>();
@@ -688,7 +767,7 @@ namespace ChromeProfileStudio
                 Application.DoEvents();
                 Thread.Sleep(closed.Count == 0 ? 15 : 100);
             }
-            if (Directory.Exists(folder) && ChromeLists(dir)) return;      // looked at again on later ticks
+            if (ChromeLists(dir)) return;      // looked at again on later ticks
             MarkDropped(dir);
         }
 

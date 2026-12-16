@@ -323,27 +323,50 @@ namespace ChromeProfileStudio
             return entry;
         }
 
+        // A folder name is never used twice. Chrome keeps the names of profiles
+        // that were deleted or parked while it ran, and wipes those folders the
+        // next time it starts - also when a new profile has been put there
+        // since (measured 16 Dec 2026, after it took a real profile). Chrome
+        // counts its own folders up from 1, so these start well clear of them.
         public static string NextProfileDirName(string userDataDir)
         {
-            // A folder name Chrome still lists (a profile parked while Chrome
-            // runs keeps its entry until Chrome exits) is never handed out
-            // again: Chrome would pair the new folder with the old entry.
-            var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int last = 1000;
+            string counter = Path.Combine(Path.GetDirectoryName(AppRecord.FilePath), "last-folder.txt");
+            try { if (File.Exists(counter)) last = Math.Max(last, Int32.Parse(File.ReadAllText(counter).Trim(), CultureInfo.InvariantCulture)); }
+            catch { }
+
+            // Should that note be lost, everything still known by name counts.
+            var known = new List<string>(ChromeLive.QueuedDirs());
+            try { foreach (string path in Directory.GetDirectories(userDataDir)) known.Add(Path.GetFileName(path)); } catch { }
             try
             {
-                string statePath = LocalStatePath(userDataDir);
-                if (File.Exists(statePath))
-                    foreach (string key in Jsn.Path(Jsn.Read(statePath), "profile", "info_cache").Keys) listed.Add(key);
+                var state = Jsn.Read(LocalStatePath(userDataDir));
+                known.AddRange(Jsn.Path(state, "profile", "info_cache").Keys);
+                known.AddRange(DeletedByChrome(state));
             }
             catch { }
-            int n = 1;
-            while (true)
+            known.AddRange(Archive.HandledDirs());
+            foreach (string dir in known)
             {
-                string candidate = "Profile " + n.ToString(CultureInfo.InvariantCulture);
-                if (!Directory.Exists(Path.Combine(userDataDir, candidate)) && !listed.Contains(candidate) &&
-                    !ChromeLive.IsQueued(candidate)) return candidate;
-                n++;
+                int number;
+                if (dir.StartsWith("Profile ", StringComparison.OrdinalIgnoreCase) && Int32.TryParse(dir.Substring(8), out number) && number < 1000000)
+                    last = Math.Max(last, number);
             }
+            last++;
+            Directory.CreateDirectory(Path.GetDirectoryName(counter));
+            File.WriteAllText(counter, last.ToString(CultureInfo.InvariantCulture));
+            return "Profile " + last.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // The folder names Chrome will wipe at its next start.
+        public static List<string> DeletedByChrome(Dictionary<string, object> state)
+        {
+            var names = new List<string>();
+            object value;
+            if (!Jsn.Path(state, "profiles").TryGetValue("profile_basenames_deleted", out value)) return names;
+            var listed = value as System.Collections.IEnumerable;
+            if (listed != null && !(value is string)) foreach (object name in listed) names.Add(Convert.ToString(name));
+            return names;
         }
 
         public static bool NameExists(string name)

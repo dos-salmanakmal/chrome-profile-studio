@@ -72,6 +72,7 @@ namespace ChromeProfileStudio
                     info["use_gaia_picture"] = !signedIn;
                     change = true;
                 }
+                if (SpareReused(root, state)) change = true;
                 if (change)
                 {
                     ChromeData.BackUpOnce(statePath);
@@ -85,6 +86,22 @@ namespace ChromeProfileStudio
                 picturesChanged = false;
             }
             catch { }       // tried again on the next look
+        }
+
+        // Earlier versions could put a profile in a folder Chrome had marked for
+        // wiping (see ChromeData.NextProfileDirName). Chrome takes a profile off
+        // its list when it marks the folder, so one that is on both is in use.
+        private static bool SpareReused(string root, Dictionary<string, object> state)
+        {
+            List<string> marked = ChromeData.DeletedByChrome(state);
+            var listed = Jsn.Path(state, "profile", "info_cache");
+            int spared = marked.RemoveAll(delegate(string dir)
+            {
+                return listed.ContainsKey(dir) && !ChromeLive.IsRemoved(dir) && Directory.Exists(Path.Combine(root, dir));
+            });
+            if (spared == 0) return false;
+            Jsn.Child(state, "profiles")["profile_basenames_deleted"] = marked.ToArray();
+            return true;
         }
 
         // The app is not DPI aware, so Windows hands it the taskbar as if at
