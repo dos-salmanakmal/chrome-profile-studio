@@ -645,18 +645,35 @@ body.dark .mark{background:#2A2D34;border-color:#34373F}
 .c-act .hacts{margin-left:0}
 .hacts .iconbtn{vertical-align:middle}
 .hacts .textbtn.park{margin-left:6px}
-.selbtns{display:inline-block;margin-left:6px;white-space:nowrap}
-.selbtns .textbtn{height:30px;padding:0 12px;margin-left:4px;border-radius:15px;font-size:12px}
-.selbtns .textbtn[disabled]{opacity:.4;cursor:default}
-#selCount{font-size:12px;font-weight:600;color:#4B57B8;margin:0 4px 0 6px}
+.selbtns{display:inline-flex;align-items:stretch;flex:0 0 auto;height:34px;margin-left:10px;border:1px solid #D5DAFB;border-radius:17px;background:#F4F6FF;overflow:hidden;white-space:nowrap}
+.selbtns.idle{display:none}
+.selbtns button{display:inline-flex;align-items:center;margin:0;padding:0 13px;border:0;border-left:1px solid #D5DAFB;background:transparent;color:#2C2F37;font-size:12px;font-weight:600;cursor:pointer}
+.selbtns button:hover{background:#E6EAFE}
+.selbtns button svg{width:13px;height:13px}
+#selProject svg{margin-left:5px}
+#selClear{padding:0 12px 0 10px}
+#selCount{min-width:0;margin:0;padding:0 12px 0 14px;font-size:12px;font-weight:600;line-height:32px;color:#4B57B8}
+body.dark .selbtns,body.dark .selbtns button{border-color:#3D4266}
+body.dark .selbtns{background:#2A2D45}
+body.dark .selbtns button{color:#E8EAF0}
+body.dark .selbtns button:hover{background:#363A59}
+body.dark #selCount{color:#B9C2FF}
+.gmenu button[disabled]{opacity:.4;cursor:default;background:transparent}
 .pnode{cursor:pointer}
 .pnode:hover{background:#F4F6FF}
 body.dark .pnode:hover{background:#30333B}
 
 .toolbar .pill-btn,.toolbar .primary{flex:0 0 auto;white-space:nowrap}
 .toolbar .toolright{flex:0 1 auto;min-width:0;padding-left:8px}
-.toolbar .search{width:150px}
-.selbtns .textbtn{padding:0 10px}
+.searchbox{position:relative;flex:0 1 230px;min-width:120px}
+.searchbox svg{position:absolute;left:13px;top:10px;width:14px;height:14px;color:#9A9EAA}
+.toolbar .search{width:100%;margin:0;padding:0 14px 0 35px}
+.toolbar .round{width:34px;padding:0;margin:0 0 0 8px;justify-content:center}
+.toolbar .round svg{width:15px;height:15px;margin:0}
+.toolbar .addmain{border-radius:17px 0 0 17px;padding:0 13px 0 16px}
+.toolbar .addmore{width:34px;padding:0 3px 0 0;border-left:1px solid #454954;border-radius:0 17px 17px 0}
+.toolbar .addmore svg{width:14px;height:14px;vertical-align:middle}
+body.dark .toolbar .addmore{border-left:1px solid #BFC2CB}
 
 /* ---------------------------------------------------- map canvas -------- */
 .mapstage{background:#F6F7FA;border-radius:16px;border:1px solid #EEF0F4;cursor:default}
@@ -766,18 +783,16 @@ select.fld::-ms-expand{border:0;background:transparent;color:#7A7E89}
     <div class="content">
       <div class="card listcard">
       <div class="toolbar" id="toolbar">
-        <button class="pill-btn" id="newProjectBtn" onclick="call('newSection')"><svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>New project</button>
-        <button class="pill-btn" onclick="call('refresh')"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"></path></svg>Refresh</button>
+        <span class="searchbox"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"></circle><path d="m20 20-4.2-4.2"></path></svg><input class="search" id="search" type="text" placeholder="Search profiles" onkeyup="render()"/></span>
+        <button class="pill-btn round" onclick="call('refresh')" title="Refresh the list"><svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"></path></svg></button>
         <span class="selbtns idle" id="selbar">
           <span id="selCount"></span>
-          <button class="textbtn go" id="selOpen" onclick="runMany('openMany')" title="Open the ticked profiles">Open</button>
-          <button class="textbtn" id="selPut" onclick="runMany('putInSection')" title="Put the ticked profiles in a project">To project</button>
-          <button class="textbtn" id="selOut" onclick="runMany('removeFromProject')" style="display:none" title="Take the ticked profiles out of their project">Out of project</button>
-          <button class="textbtn" id="selClear" onclick="clearTicks()" title="Untick them all">Clear</button>
+          <button id="selOpen" onclick="runMany('openMany')" title="Open the ticked profiles">Open</button>
+          <button id="selProject" onclick="openBarMenu(this,'project')" title="Put the ticked profiles in a project, or take them out">Project<svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg></button>
+          <button id="selClear" onclick="clearTicks()" title="Untick them all"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"></path></svg></button>
         </span>
         <span class="toolright">
-          <input class="search" id="search" type="text" placeholder="Search profiles" onkeyup="render()"/>
-          <button class="primary" onclick="openAdd()">+ Add profile</button>
+          <button class="primary addmain" onclick="openAdd()">+ Add profile</button><button class="primary addmore" onclick="openBarMenu(this,'add')" title="More to add"><svg class="ico" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"></path></svg></button>
         </span>
       </div>
         <div class="thead">
@@ -1223,7 +1238,7 @@ function renderList(){
       var total=openIdx.length+parkIdx.length, n=0;
       for(j=0;j<openIdx.length;j++){n++;h += rowHtml(DATA.profiles[openIdx[j]],openIdx[j],i,colour,n===total)}
       for(j=0;j<parkIdx.length;j++){n++;h += parkedRowHtml(parked[parkIdx[j]],i,parkIdx[j],colour,n===total)}
-      if(!open.length && !parked.length){h+='<div class="groupempty">Nothing in this project yet. Drag profiles onto its bar, or tick them and press &ldquo;Put in a project&rdquo;.</div>'}
+      if(!open.length && !parked.length){h+='<div class="groupempty">Nothing in this project yet. Drag profiles onto its bar, or tick them and choose Project, Put in a project.</div>'}
     }
     shown += openIdx.length+parkIdx.length;
   }
@@ -1247,16 +1262,33 @@ function tickedKeys(){var out=[],k;for(k in ticks){if(ticks[k]){out.push(k)}}ret
 function tickedCount(){var n=0,k;for(k in ticks){if(ticks[k]){n++}}return n}
 function refreshSelbar(){
   var n=tickedCount();
-  // The bar stays put on the Profiles page, so the list never jumps when a
-  // profile is ticked; its buttons only wake up once something is ticked.
-  byId('selCount').innerHTML = '';
+  // The toolbar keeps its height, so the list never jumps when a profile is
+  // ticked; the buttons for ticked profiles only show while there are some.
+  if(n){byId('selCount').innerHTML = n+' selected'}
   byId('selbar').className = 'selbtns'+(n?'':' idle');
-  var ids=['selOpen','selPut','selClear'], i;
-  for(i=0;i<ids.length;i++){byId(ids[i]).disabled = !n}
-  // Shown once a ticked profile sits in a project.
-  var inProject=false;
+}
+// The toolbar's own menus, shown in the same box as a project's.
+function openBarMenu(btn,which){
+  stop();
+  var m=byId('gmenu'), i, inProject=false;
+  if(menuFor===which && m.style.display==='block'){closeGroupMenu();return}
+  menuFor=which;
+  // Taking out works once a ticked profile sits in a project.
   for(i=0;i<DATA.profiles.length;i++){if(ticks[DATA.profiles[i].key] && DATA.profiles[i].sect){inProject=true}}
-  byId('selOut').style.display = inProject ? '' : 'none';
+  m.innerHTML = which==='add'
+    ? '<button onclick="barDo(\'profile\')">Add profile</button><button onclick="barDo(\'newSection\')">New project</button>'
+    : '<button onclick="barDo(\'putInSection\')">Put in a project</button>'+
+      '<button'+(inProject?'':' disabled="disabled"')+' onclick="barDo(\'removeFromProject\')">Take out of project</button>';
+  m.style.display='block';
+  var r=btn.getBoundingClientRect(), left=which==='add'?r.right-m.offsetWidth:r.left;
+  m.style.left=(left+document.documentElement.scrollLeft)+'px';
+  var top=r.bottom+6;
+  if(top+m.offsetHeight>document.documentElement.clientHeight-8){top=r.top-m.offsetHeight-6}
+  m.style.top=(top+document.documentElement.scrollTop)+'px';
+}
+function barDo(what){
+  stop(); closeGroupMenu();
+  if(what==='profile'){openAdd()}else if(what==='newSection'){call(what)}else{runMany(what)}
 }
 function saveName(i,value){
   var p=DATA.profiles[i];
