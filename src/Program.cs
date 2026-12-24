@@ -16,6 +16,7 @@ namespace ChromeProfileStudio
         [STAThread]
         private static void Main(string[] args)
         {
+            LongPath.Allow();
             if (StartedInsideAnotherApp()) return;
             string request = Requests.From(args);
             bool first;
@@ -281,6 +282,7 @@ namespace ChromeProfileStudio
                 // The X hides the window; the app keeps the taskbar pictures
                 // right from the notification area.
                 e.Cancel = true;
+                ClickShield.Cover(this);
                 Hide();
                 if (!trayHintShown && tray != null)
                 {
@@ -665,9 +667,11 @@ namespace ChromeProfileStudio
             }
             string store = installExtension ? "https://chromewebstore.google.com/detail/" + extensionId : null;
 
-            // Chrome rewrites its own state files on exit, so it has to be shut
-            // while the profiles are written.
-            if (!ChromeControl.EnsureClosed(this, "creating profiles")) { SetStatus("Creation cancelled; Chrome stayed open."); return; }
+            // A running Chrome takes a new profile in when it is first opened,
+            // and its list is put right once it exits. Only adding an extension
+            // needs Chrome shut: its buttons can be found just in a Chrome this
+            // app started, and must not be pressed in somebody's own window.
+            if ((installExtension || !ChromeControl.IsRunning()) && !ChromeControl.EnsureClosed(this, "creating profiles")) { SetStatus("Creation cancelled; Chrome stayed open."); return; }
 
             var created = new System.Collections.Generic.List<ProfileEntry>();
             var firstSites = new System.Collections.Generic.Dictionary<string, string>();
@@ -683,8 +687,8 @@ namespace ChromeProfileStudio
                     try
                     {
                         int slot = AvatarCatalog.PlaceholderIndex;
-                        // Straight into the project: Chrome is closed, so the
-                        // profile is simply born with the project's name.
+                        // Straight into the project: the profile is simply
+                        // born with the project's name.
                         string shown = Projects.NameIn(batchProject, name);
                         ProfileEntry made = ChromeData.CreateProfile(shown, slot, continueWhereLeftOff);
                         existing.Add(made);
@@ -697,6 +701,8 @@ namespace ChromeProfileStudio
                         AppRecord.Save();
                         created.Add(made);
                         AddActivity(shown + "   CREATED");
+                        if (continueWhereLeftOff && !SecurePrefs.HasRestoreLastSession(made.FolderPath))
+                            AddActivity(shown + "   STARTUP SETTING NOT CHANGED - turn on \"Continue where you left off\" in Chrome's settings");
                         if (shortcuts)
                         {
                             try
@@ -920,6 +926,8 @@ private static bool CleanupOwnedInstallPolicy()
         public string removeFromProject(string keys) { return Guarded(delegate { return owner.Panel.RemoveFromProject(keys); }); }
         public string moveToProject(string what, string projectId) { return Guarded(delegate { return owner.Panel.MoveToProject(what, projectId); }); }
         public string projectShortcut(string id, string colour) { return Guarded(delegate { return owner.Panel.ProjectShortcut(id, colour); }); }
+        public string backupProfiles() { return Guarded(delegate { return owner.Panel.BackupProfiles(); }); }
+        public string restoreBackup() { return Guarded(delegate { return owner.Panel.RestoreBackup(); }); }
         public void setStartWithWindows(bool on) { owner.SetStartWithWindows(on); }
         public void selectProvider(string selectedProvider) { owner.SelectProvider(selectedProvider); }
         public string chooseChrome() { return owner.ChooseChrome(); }

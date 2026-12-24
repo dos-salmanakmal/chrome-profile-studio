@@ -190,6 +190,7 @@ namespace ChromeProfileStudio
             // that comes back with its picture must still be noticed.
 
             var seen = new HashSet<IntPtr>();
+            var twice = new HashSet<IntPtr>();
             var open = new HashSet<string>(StringComparer.Ordinal);
             bool newcomer = false, redrawn = TaskbarRestarted();
             EnumWindows(delegate (IntPtr hwnd, IntPtr unused)
@@ -211,6 +212,7 @@ namespace ChromeProfileStudio
                     // opened or brought back while Chrome runs. Look again
                     // soon rather than leave it in Chrome's logo for 15 s.
                     if (metWithout.Add(appId)) newcomer = true;
+                    if (drawnTwice.Contains(appId)) { twice.Add(hwnd); if (cleared.Add(hwnd)) BadgeDue(hwnd); }
                     return true;
                 }
                 if (wear.Big == null) return true;
@@ -236,7 +238,13 @@ namespace ChromeProfileStudio
 
             foreach (IntPtr gone in new List<IntPtr>(dressed.Keys))
                 if (!seen.Contains(gone)) { dressed.Remove(gone); badgeDue.Remove(gone); buttonOrder.Remove(gone); suspects.Remove(gone); removals.Remove(gone); restUntil.Remove(gone); }
-            if (redrawn || badgesBack) foreach (IntPtr hwnd in dressed.Keys) BadgeDue(hwnd);
+            foreach (IntPtr gone in new List<IntPtr>(cleared))
+                if (!twice.Contains(gone)) { cleared.Remove(gone); if (!dressed.ContainsKey(gone)) { badgeDue.Remove(gone); buttonOrder.Remove(gone); } }
+            if (redrawn || badgesBack)
+            {
+                foreach (IntPtr hwnd in dressed.Keys) BadgeDue(hwnd);
+                foreach (IntPtr hwnd in cleared) BadgeDue(hwnd);
+            }
             badgesBack = false;
             LookForBadges();
             RemoveBadges();
@@ -280,6 +288,11 @@ namespace ChromeProfileStudio
         private static readonly HashSet<string> settled = new HashSet<string>(StringComparer.Ordinal);
         private static HashSet<string> listedBefore = new HashSet<string>(StringComparer.Ordinal);
         private static bool badgesBack;
+
+        // Profiles without a picture whose badge shows twice until Chrome is
+        // next closed (see Badges.Prevent), and their windows already cleared.
+        private static HashSet<string> drawnTwice = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly HashSet<IntPtr> cleared = new HashSet<IntPtr>();
 
         // Other apps built on Chrome have windows of the same kind.
         private static bool IsProfileWindow(string appId)
@@ -490,6 +503,7 @@ namespace ChromeProfileStudio
             }
             if (listed.Count > 0) listedBefore = listed;
             byAppId = map;
+            drawnTwice = Badges.DrawnTwiceIds();
             mapBuilt = DateTime.Now;
             metWithout.RemoveWhere(map.ContainsKey);
         }

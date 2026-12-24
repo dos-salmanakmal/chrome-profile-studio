@@ -11,6 +11,7 @@ Keep the `Icons` folder beside the exe: the picture chooser opens there.
 - **Add profiles:** create profiles in bulk from a list of names. Websites you set open once, the first time.
 - **Projects:** group profiles, then open, close or park a whole project, or one profile at a time. Parking keeps a profile's tabs, cookies and logins.
 - **Deleted:** profiles you deleted, from the app or in Chrome itself, ready to restore.
+- **Backup (Settings):** save chosen profiles and projects to one file, and drop it in to restore them here or on another PC. On another PC you sign in to websites again, as Chrome locks logins to the PC.
 - **Pictures:** show in Chrome's profile menu, on desktop shortcuts, and on the taskbar button while the app is running.
 
 ## Notes

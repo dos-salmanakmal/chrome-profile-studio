@@ -628,29 +628,29 @@ namespace ChromeProfileStudio
     // -------------------------------------------------- the startup setting --
     // "Continue where you left off" lives in Secure Preferences and is signed,
     // so Chrome throws away a value written without a matching signature.
-    // Measured on this machine: the signature depends only on the setting and
-    // its value, not on the profile or the PC, so the constant below is valid
-    // everywhere. Chrome accepts it and then re-signs the file itself.
-    //
-    // If a future Chrome changes the scheme it will reject this and silently
-    // fall back to its default. Nothing breaks; this constant needs updating.
+    // The signature is the same for every profile on one PC but different on
+    // every PC, so StartupSignature has the installed Chrome make it. Chrome
+    // accepts it and then re-signs the file itself.
     internal static class SecurePrefs
     {
         public const int RestoreLastSession = 1;
-        public const string RestoreLastSessionMac =
-            "10CDA7CD27A53F91A47AE2B7F9E413A9C81835BAC32FBCECAEECD9F3C35C5BF6";
 
-        public static void SetRestoreLastSession(string profileFolder)
+        // False, with the file left alone, when this PC's signature could not
+        // be made: Chrome would throw an unsigned setting away.
+        public static bool SetRestoreLastSession(string profileFolder)
         {
+            string signature = StartupSignature.Get(ChromeLive.ChromeExe);
+            if (signature == null) return false;
             string path = Path.Combine(profileFolder, "Secure Preferences");
             if (File.Exists(path)) ChromeData.BackUpOnce(path);
             var prefs = Jsn.Read(path);
             Jsn.Child(prefs, "session")["restore_on_startup"] = RestoreLastSession;
             var macs = Jsn.Path(prefs, "protection", "macs", "session");
-            macs["restore_on_startup"] = RestoreLastSessionMac;
+            macs["restore_on_startup"] = signature;
             // Stale: it is bound to this profile and Chrome rewrites it.
             macs.Remove("restore_on_startup_encrypted_hash");
             Jsn.Write(path, prefs);
+            return true;
         }
 
         public static bool HasRestoreLastSession(string profileFolder)

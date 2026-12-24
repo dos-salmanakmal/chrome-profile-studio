@@ -60,7 +60,14 @@ namespace ChromeProfileStudio
                         // profile is still set to wear it: its toolbar, its
                         // taskbar badge and this app then all differ.
                         var own = new ProfileEntry { UserDataDir = root, ProfileDir = pair.Key };
-                        if (ChromeData.GooglePhotoOf(own, info) == null) continue;
+                        if (ChromeData.GooglePhotoOf(own, info) == null)
+                        {
+                            // No picture at all: Chrome has drawn its badge into
+                            // the profile's icon file, so the one it lays over
+                            // the button is a second. Same cure.
+                            if (DrawnTwice(own, info)) { info["use_gaia_picture"] = true; change = true; }
+                            continue;
+                        }
                         if (!ChromeData.IsOn(info, "use_gaia_picture")) { info["use_gaia_picture"] = true; change = true; }
                         if (HidesSlot(own, info))
                         {
@@ -104,6 +111,37 @@ namespace ChromeProfileStudio
                 picturesChanged = false;
             }
             catch { }       // tried again on the next look
+        }
+
+        // A profile without a picture or a Google account, whose badge is in its
+        // icon file (Chrome gives the Default profile a plain one) and is laid
+        // over its taskbar button as well.
+        public static bool DrawnTwice(ProfileEntry profile, Dictionary<string, object> info)
+        {
+            return !String.Equals(profile.ProfileDir, "Default", StringComparison.OrdinalIgnoreCase) &&
+                !Taskbar.HasPicture(profile.FolderPath) &&
+                File.Exists(Path.Combine(profile.FolderPath, "Google Profile.ico")) &&
+                String.IsNullOrEmpty(Jsn.Str(info, "gaia_id")) &&
+                String.IsNullOrEmpty(Jsn.Str(info, "gaia_picture_file_name")) &&
+                !ChromeData.IsOn(info, "use_gaia_picture");
+        }
+
+        // The window IDs of those profiles, from Chrome's list on disk.
+        public static HashSet<string> DrawnTwiceIds()
+        {
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            try
+            {
+                string root = ChromeData.UserDataRoot;
+                foreach (var pair in Jsn.Path(Jsn.Read(Path.Combine(root, "Local State")), "profile", "info_cache"))
+                {
+                    var info = pair.Value as Dictionary<string, object>;
+                    var own = new ProfileEntry { UserDataDir = root, ProfileDir = pair.Key };
+                    if (info != null && DrawnTwice(own, info)) found.Add(Taskbar.AppIdFor(own));
+                }
+            }
+            catch { }
+            return found;
         }
 
         // A picture slot held by a profile whose own settings say it wears its

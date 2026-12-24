@@ -52,6 +52,9 @@ optionally add an extension and desktop shortcuts.
   and choose **Quit** to stop it. It starts with Windows (switch off in Settings).
 - **Deleted page:** profiles deleted here or in Chrome can be restored with their
   data. **Delete forever** is the only thing that destroys data.
+- **Backup** (Settings): save chosen profiles and projects to one file and restore
+  them here or on another PC. Chrome locks logins to the PC they were saved on, so
+  on another PC you sign in to websites again.
 - **Data** lives in `%LOCALAPPDATA%\ChromeProfileStudio`. Any Chrome file the app
   edits is backed up first.
 

@@ -1,7 +1,9 @@
 ﻿param(
     # Dev builds stay in dist\ until they are tested. Pass -Publish to put the
-    # app on the desktop where it is actually used.
+    # app in the folder where it is actually used.
     [switch] $Publish,
+    # The folder -Publish copies the exe to. Made if it is missing.
+    [string] $AppFolder = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Chrome Profile Studio'),
     # Which Windows the exe targets. anycpu runs as 64-bit on 64-bit Windows,
     # 32-bit on 32-bit Windows, and natively on ARM64 (.NET Framework 4.8.1).
     [ValidateSet('anycpu', 'x64', 'x86')]
@@ -51,7 +53,7 @@ try {
     [System.IO.File]::WriteAllLines($stagedInfo, $info, (New-Object Text.UTF8Encoding($false)))
 
     $sources = @($stagedProgram, $stagedInfo)
-    foreach ($name in @('ChromeEngine.cs', 'ChromePictures.cs', 'ChromeButtons.cs', 'ChromeArchive.cs', 'ChromeProjects.cs', 'ChromeDialogs.cs', 'ProfilePanel.cs', 'ChromeTaskbar.cs', 'ChromeBadges.cs', 'ChromeLive.cs')) {
+    foreach ($name in @('ChromeEngine.cs', 'ChromeSignature.cs', 'ClickShield.cs', 'ChromeBackup.cs', 'BackupDialogs.cs', 'ChromePictures.cs', 'ChromeButtons.cs', 'ChromeArchive.cs', 'ChromeProjects.cs', 'ChromeDialogs.cs', 'ProfilePanel.cs', 'ChromeTaskbar.cs', 'ChromeBadges.cs', 'ChromeLive.cs')) {
         $sources += (Join-Path (Join-Path $root 'src') $name)
     }
 
@@ -61,7 +63,8 @@ try {
         'Accessibility.dll',
         'System.Web.Extensions.dll',
         'System.Management.dll',
-        'Microsoft.VisualBasic.dll'
+        'Microsoft.VisualBasic.dll',
+        'System.IO.Compression.dll'
     )
 
     # csc.exe rather than Add-Type, because only the compiler itself can put
@@ -97,14 +100,14 @@ finally {
 
 # The app folder the user runs it from: the exe beside its Icons folder.
 # The source lives apart from it, so the app folder holds no code.
-$appFolder = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Chrome Profile Icon Changer'
-$handy = Join-Path $appFolder 'Chrome Profile Studio.exe'
+$handy = Join-Path $AppFolder 'Chrome Profile Studio.exe'
 if (-not $Publish) {
     Write-Output "Built $outputPath"
     Write-Output "Not published (pass -Publish to update $handy)"
     return
 }
 try {
+    New-Item -ItemType Directory -Path $AppFolder -Force | Out-Null
     Copy-Item $outputPath $handy -Force
     Write-Output "Built $outputPath"
     Write-Output "Ready to run: $handy"

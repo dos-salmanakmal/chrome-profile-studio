@@ -104,21 +104,21 @@ It is **not** in `Preferences`. It lives in `Default\Secure Preferences` as
 `protection.macs.session.restore_on_startup`. Writing the value without a valid
 signature makes Chrome silently discard it — confirmed by test.
 
-The signature depends only on the setting and its value, not on the profile or
-the PC: all seven profiles on this machine that have it on carry the identical
-value, and so did the sandbox profile at a different path.
+The signature is the same for every profile on one PC, but **different on every
+PC**. An earlier version of this note said otherwise, and the app shipped one
+fixed signature up to 1.7.20; on any other PC Chrome threw the setting away
+(measured 24 Dec 2026, Chrome 159).
 
-    session.restore_on_startup = 1
-    MAC = 10CDA7CD27A53F91A47AE2B7F9E413A9C81835BAC32FBCECAEECD9F3C35C5BF6
-    (unset/default MAC = A592D39DFB33BE21896782F8D44949FB7495F31AB71B7C00586BE257FB98ED70)
-
-Writing the value plus that MAC, and deleting the stale
-`restore_on_startup_encrypted_hash`, worked: Chrome accepted it and re-signed it.
+So `ChromeSignature.cs` has the installed Chrome make it: a hidden Chrome on an
+empty temporary folder turns the setting on in its own settings page, and the
+signature it saves is kept in `startup-signature.json` until the PC or the Chrome
+version changes. Writing the value plus that signature, and deleting the stale
+`restore_on_startup_encrypted_hash`, works: Chrome accepts it and re-signs it.
 
 **Risk accepted by the user.** This steps around a protection Chrome added to stop
 startup-page hijacking. Chrome may change the scheme in any update; if it does,
-the app writes a signature Chrome rejects and the setting silently reverts to
-default. Nothing breaks — the constant above just needs updating. The rejected
+the app cannot make a signature, leaves the setting alone and says so in the
+activity list, or Chrome drops the setting. Nothing else breaks. The rejected
 alternative was a Chrome policy, which works but applies to every profile and
 shows "Managed by your organisation".
 

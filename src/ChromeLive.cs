@@ -109,6 +109,11 @@ namespace ChromeProfileStudio
         // ask=false when the caller has already said the windows will close.
         public static bool FreeProfiles(IWin32Window owner, List<ProfileEntry> profiles, string because, bool ask)
         {
+            return FreeProfiles(owner, profiles, because, ask, FolderFree);
+        }
+
+        public static bool FreeProfiles(IWin32Window owner, List<ProfileEntry> profiles, string because, bool ask, Func<string, bool> isFree)
+        {
             if (profiles.Count == 0 || !MainRunning()) return true;
 
             var windows = new List<IntPtr>();
@@ -137,7 +142,7 @@ namespace ChromeProfileStudio
             {
                 bool done = true;
                 foreach (ProfileEntry profile in profiles)
-                    if (Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile)).Count > 0 || !FolderFree(profile.FolderPath))
+                    if (Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile)).Count > 0 || !isFree(profile.FolderPath))
                     { done = false; break; }
                 if (done) return true;
                 if (DateTime.UtcNow > deadline) break;
@@ -147,13 +152,29 @@ namespace ChromeProfileStudio
 
             var held = new List<string>();
             foreach (ProfileEntry profile in profiles)
-                if (!FolderFree(profile.FolderPath)) held.Add(profile.Name);
+                if (!isFree(profile.FolderPath)) held.Add(profile.Name);
             MessageBox.Show(owner,
                 "Chrome is still holding " + Names(held.Count > 0 ? held : named) + " even with " +
                 (held.Count == 1 ? "its" : "their") + " windows closed. Usually an extension or app that keeps " +
                 "running in the background does that.\r\n\r\nNothing was changed. Close Chrome completely and try again.",
                 "Chrome still has it open", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return false;
+        }
+
+        // Can everything in it be read? Quicker than FolderFree, which tries
+        // thousands of extension files: Chrome opens these for itself alone
+        // for as long as it has the profile loaded.
+        public static bool Readable(string folder)
+        {
+            foreach (string name in new[] { "History", "Web Data", "Login Data", @"Network\Cookies", "Cookies" })
+            {
+                try { using (new FileStream(Path.Combine(folder, name), FileMode.Open, FileAccess.Read, FileShare.None)) { } }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+                catch (IOException) { return false; }
+                catch (UnauthorizedAccessException) { return false; }
+            }
+            return true;
         }
 
         // Free means Chrome holds none of its files. A loaded profile keeps
@@ -488,6 +509,12 @@ namespace ChromeProfileStudio
         }
 
         public static void SetChromeExe(string exe) { chromeExe = exe; }
+
+        // The chosen chrome.exe, or the installed one when none is chosen yet.
+        public static string ChromeExe
+        {
+            get { return !String.IsNullOrEmpty(chromeExe) && File.Exists(chromeExe) ? chromeExe : ChromeData.FindChromeExe(); }
+        }
 
         // ----------------------------------------------- moving a profile --
         // Chrome keeps its own copy of every profile's name and picture and

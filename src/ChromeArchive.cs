@@ -41,6 +41,9 @@ namespace ChromeProfileStudio
         // The Chrome key of the profile it was restored into, so a later
         // delete or close of that profile can retire this older copy.
         public string RestoredKey = "";
+        // From a backup file, which is itself the copy to fall back on: the
+        // data moves into Chrome instead of being copied. Not saved.
+        public bool MoveIn;
 
         public string FolderPath { get { return Path.Combine(Archive.Root, Id); } }
 
@@ -52,6 +55,26 @@ namespace ChromeProfileStudio
                 if (DateTime.TryParse(When, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed)) return parsed;
                 return DateTime.MinValue;
             }
+        }
+    }
+
+    // Extension files can sit deeper than the 260 characters Windows allows by
+    // default, and were left behind or stopped a copy. Paths written this way
+    // have no such limit, once Allow has run.
+    internal static class LongPath
+    {
+        // Before anything else touches a path: .NET decides only once.
+        public static void Allow()
+        {
+            AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+            AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
+        }
+
+        public static string Of(string path)
+        {
+            if (path.StartsWith(@"\\?\")) return path;
+            path = Path.GetFullPath(path);
+            return path.StartsWith(@"\\") ? @"\\?\UNC\" + path.Substring(2) : @"\\?\" + path;
         }
     }
 
@@ -298,7 +321,7 @@ namespace ChromeProfileStudio
         }
 
         // ------------------------------------------------------- archiving --
-        private static string MakeId(string name)
+        internal static string MakeId(string name)
         {
             var safe = new StringBuilder();
             foreach (char c in name)
@@ -319,7 +342,7 @@ namespace ChromeProfileStudio
             return candidate;
         }
 
-        private static bool IsThrowaway(string folderName)
+        internal static bool IsThrowaway(string folderName)
         {
             foreach (string name in ThrowawayFolders)
                 if (String.Equals(name, folderName, StringComparison.OrdinalIgnoreCase)) return true;
@@ -331,6 +354,8 @@ namespace ChromeProfileStudio
         public static long CopyKeeping(string source, string target)
         {
             long written = 0;
+            source = LongPath.Of(source);
+            target = LongPath.Of(target);
             Directory.CreateDirectory(target);
             foreach (string file in Directory.GetFiles(source))
             {
@@ -406,7 +431,7 @@ namespace ChromeProfileStudio
             ChromeLive.LinkArchive(profile.ProfileDir, entry.Id);
             if (Directory.Exists(profile.FolderPath))
             {
-                try { Directory.Delete(profile.FolderPath, true); }
+                try { Directory.Delete(LongPath.Of(profile.FolderPath), true); }
                 catch { Recycle.Directory(profile.FolderPath); }
             }
             if (profile.Legacy && Directory.Exists(profile.UserDataDir))
@@ -455,7 +480,12 @@ namespace ChromeProfileStudio
 
             // The archived Preferences and Secure Preferences carry the real
             // settings, so they go in before the name and avatar are set again.
-            if (Directory.Exists(entry.FolderPath)) CopyKeeping(entry.FolderPath, made.FolderPath);
+            if (entry.MoveIn && String.IsNullOrEmpty(intoDir) && Directory.Exists(entry.FolderPath))
+            {
+                Directory.Delete(LongPath.Of(made.FolderPath), true);    // only what CreateProfile just wrote
+                Directory.Move(entry.FolderPath, made.FolderPath);
+            }
+            else if (Directory.Exists(entry.FolderPath)) CopyKeeping(entry.FolderPath, made.FolderPath);
 
             ChromeData.Rename(made, name);
             int avatar = AvatarCatalog.IsPictureIndex(entry.OriginalAvatarIndex)
@@ -565,7 +595,7 @@ namespace ChromeProfileStudio
         public static void Forget(ArchivedProfile entry)
         {
             if (entry == null) return;
-            try { if (Directory.Exists(entry.FolderPath)) Directory.Delete(entry.FolderPath, true); }
+            try { if (Directory.Exists(entry.FolderPath)) Directory.Delete(LongPath.Of(entry.FolderPath), true); }
             catch { }
             All().Remove(entry);
             Save();

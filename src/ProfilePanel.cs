@@ -1052,6 +1052,150 @@ namespace ChromeProfileStudio
             catch (Exception error) { return Fail("restore " + entry.Name, error); }
         }
 
+        // ------------------------------------------------- backup to a file --
+        internal string BackupProfiles()
+        {
+            BackupFile all = BackupFile.OfThisPc();
+            if (all.Items.Count == 0) return "There are no profiles to back up yet.";
+            List<BackupItem> chosen;
+            using (var pick = new ChooseProfilesDialog("Back up", "Choose what to back up",
+                "Tabs, bookmarks, history, settings, extensions and pictures go into one file. Logins work again only on this " +
+                "computer: Chrome locks them to it. Keep the file private, as it holds your browsing data.", all, "Back up..."))
+            {
+                if (pick.ShowDialog(owner) != DialogResult.OK) return "";
+                chosen = pick.Chosen;
+            }
+            string path;
+            using (var save = new SaveFileDialog { Title = "Save the backup",
+                FileName = "Chrome profiles " + DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + BackupFile.Extension,
+                Filter = "Chrome Profile Studio backup (*" + BackupFile.Extension + ")|*" + BackupFile.Extension,
+                AddExtension = true, OverwritePrompt = true })
+            {
+                if (save.ShowDialog(owner) != DialogResult.OK) return "";
+                path = save.FileName;
+            }
+            // Chrome locks the cookies and history of each profile it has open.
+            // Those profiles close for the backup and open again after it; the
+            // rest of Chrome is left alone.
+            ChromeLive.Recheck();
+            var held = new List<ProfileEntry>();
+            var reopen = new List<ProfileEntry>();
+            if (ChromeLive.MainRunning())
+                foreach (ProfileEntry profile in ChromeData.ListAll())
+                {
+                    if (!chosen.Exists(delegate(BackupItem i) { return !i.Parked && i.Source == profile.FolderPath; })) continue;
+                    bool windows = Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile)).Count > 0;
+                    if (windows) reopen.Add(profile);
+                    if (windows || !ChromeLive.Readable(profile.FolderPath)) held.Add(profile);
+                }
+            if (!ChromeLive.FreeProfiles(owner, held, "the backup", true, ChromeLive.Readable)) return "";
+            try { return SaveBackup(all, chosen, path); }
+            finally
+            {
+                foreach (ProfileEntry profile in reopen) { ChromeLive.Launch(ChromeExe, profile); System.Threading.Thread.Sleep(400); }
+            }
+        }
+
+        private string SaveBackup(BackupFile all, List<BackupItem> chosen, string path)
+        {
+
+            all.Items = chosen;
+            all.Projects = all.Projects.FindAll(delegate(Project p) { return chosen.Exists(delegate(BackupItem i) { return i.ProjectId == p.Id; }); });
+            var missed = new List<string>();
+            try { if (!ProgressDialog.Run(owner, "Backing up", delegate(Action<string, int> say) { missed = all.Save(path, say); })) return "Backup stopped. No file was saved."; }
+            catch (IOException error) { return Fail("save the backup", error); }
+
+            string said = Count(chosen.Count) + " backed up to " + Path.GetFileName(path) + " (" + Archive.Humanise(new FileInfo(path).Length) + ").";
+            if (missed.Count > 0)
+            {
+                MessageBox.Show(owner, said + "\r\n\r\n" + missed.Count + " file(s) could not be read and are not in it, for example:\r\n" + missed[0] +
+                    "\r\n\r\nIf one of these profiles was opened during the backup, make the backup again.",
+                    "Backup is incomplete", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                said += " " + missed.Count + " file(s) were left out.";
+            }
+            return said;
+        }
+
+        internal string RestoreBackup()
+        {
+            if (!ChromeReady()) return "";
+            string path;
+            using (var drop = new DropBackupDialog())
+            {
+                if (drop.ShowDialog(owner) != DialogResult.OK) return "";
+                path = drop.Picked;
+            }
+            BackupFile file;
+            try { file = BackupFile.Read(path); }
+            catch (Exception error)
+            {
+                MessageBox.Show(owner, error.Message, "Cannot restore this file", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return "";
+            }
+            if (file.Items.Count == 0) return "That backup holds no profiles.";
+            bool sameKey = file.KeyId.Length > 0 && file.KeyId == BackupFile.CurrentKeyId();
+
+            List<BackupItem> chosen;
+            using (var pick = new ChooseProfilesDialog("Restore", "Choose what to restore",
+                (sameKey ? "This backup was made on this computer, so logins come back too."
+                    : "This backup is from another computer, so you will need to sign in to websites again: Chrome locks logins to the computer they were saved on.") +
+                " Nothing you have now is replaced; a name already in use gets a number.", file, "Restore"))
+            {
+                if (pick.ShowDialog(owner) != DialogResult.OK) return "";
+                chosen = pick.Chosen;
+            }
+
+            long needed = 0;
+            foreach (BackupItem item in chosen) needed += item.Bytes;
+            try
+            {
+                long free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Archive.Root))).AvailableFreeSpace;
+                if (free < needed + 200L * 1024 * 1024)
+                    return "Not enough disk space: this needs about " + Archive.Humanise(needed) + ", and " + Archive.Humanise(free) + " is free.";
+            }
+            catch (ArgumentException) { }
+            // Works with Chrome open too, the way unparking does.
+            if (!ChromeControl.IsRunning()) ChromeLive.Apply();
+            List<ArchivedProfile> made = null;
+            try { if (!ProgressDialog.Run(owner, "Restoring", delegate(Action<string, int> say) { made = file.Unpack(chosen, say); })) return "Restore stopped. Nothing was changed."; }
+            catch (IOException error) { return Fail("restore the backup", error); }
+
+            List<string> said;
+            Cursor.Current = Cursors.WaitCursor;
+            try { said = file.PutBack(chosen, made, ChromeExe); }
+            finally { Cursor.Current = Cursors.Default; }
+            said.Insert(0, Count(chosen.Count) + " restored." + (ChromeLive.MainRunning() ? " Open them from the list; Chrome's own menu shows them all once Chrome is next closed." : ""));
+            if (!sameKey) OfferExtensions(chosen, made);
+            return String.Join("  ", said.ToArray());
+        }
+
+        // Chrome may not accept another computer's extension list. It has to
+        // add them itself, so the most the app can do is open their pages.
+        private void OfferExtensions(List<BackupItem> chosen, List<ArchivedProfile> made)
+        {
+            int profiles = 0, pages = 0;
+            for (int i = 0; i < chosen.Count; i++)
+                if (made[i].Restored && chosen[i].Extensions.Count > 0) { profiles++; pages += chosen[i].Extensions.Count; }
+            if (pages == 0) return;
+            DialogResult answer = MessageBox.Show(owner,
+                "Chrome may remove extensions that came from another computer, and then they have to be added again.\r\n\r\n" +
+                "Open their Chrome Web Store pages now? That is " + pages + " tab(s) in " + profiles + " profile(s).",
+                "Extensions", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return;
+            for (int i = 0; i < chosen.Count; i++)
+            {
+                if (!made[i].Restored || chosen[i].Extensions.Count == 0) continue;
+                ProfileEntry profile = ChromeData.Find(made[i].RestoredKey);
+                if (profile == null) continue;
+                var sites = new List<string>();
+                foreach (string id in chosen[i].Extensions) sites.Add("https://chromewebstore.google.com/detail/" + id);
+                ChromeData.Launch(ChromeExe, profile, String.Join(" ", sites.ToArray()));
+                System.Threading.Thread.Sleep(900);
+            }
+        }
+
+        private static string Count(int profiles) { return profiles == 1 ? "1 profile" : profiles + " profiles"; }
+
         // The one thing here that cannot be undone, so it asks for the name.
         internal string ForgetDeleted(string id)
         {

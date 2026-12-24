@@ -955,6 +955,10 @@ select.fld::-ms-expand{border:0;background:transparent;color:#7A7E89}
     <div class="modal-label">DEFAULTS</div>
     <label class="chk"><input id="settingsShortcuts" type="checkbox"/>Add a desktop shortcut for each new profile</label>
     <label class="chk"><input id="settingsStartup" type="checkbox"/>Start with Windows, in the notification area, so taskbar pictures work from the moment you sign in</label>
+    <div class="modal-label">BACKUP</div>
+    <p>Save chosen profiles and projects to one file, and restore them from it here or on another computer.</p>
+    <button class="btn2" onclick="closeOverlay('settingsOverlay');call('backupProfiles')">Back up&hellip;</button>
+    <button class="btn2" onclick="closeOverlay('settingsOverlay');call('restoreBackup')">Restore&hellip;</button>
     <div class="modal-label">POLICY</div>
     <p>If an extension was ever force-added by this app, this takes that rule back out of Chrome.</p>
     <button class="btn2" onclick="window.external.removePolicy()">Remove the install policy</button>
