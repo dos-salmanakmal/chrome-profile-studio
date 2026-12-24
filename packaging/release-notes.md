@@ -1,12 +1,12 @@
-## What's new since v1.7.9
+## What's new since v1.7.20
 
-- **Open website:** open one address in many profiles at once. Tick them, or use **···** on a project.
-- **New app icon**, and a tidier toolbar above the profile list.
-- **Unparking** no longer opens the profiles by itself.
-- **Pictures stay** when a project is parked and brought back.
-- **Google photos** look the same in the app, in Chrome and on the taskbar, and no longer use up one of the 29 icons.
-- **Safer profiles:** a new profile never reuses a deleted one's folder, which could make Chrome delete it.
-- **New Owner icon**, and a New project button on the Add profiles page.
+- **Back up and restore:** in Settings, pick profiles and projects and save them to one file. Drop that file back in to restore them, on this PC or another one.
+- **Works while Chrome is running:** back up, restore and add profiles without closing everything first.
+- **Continue where you left off** now works for new profiles on every PC.
+- **Close button:** a quick second click no longer closes the window behind the app.
+- **One taskbar badge:** new profiles without a picture no longer show two.
+
+On another PC, sign in to websites again: Chrome ties sign-ins to the PC they were made on. Keep backup files private, as they hold your browsing data.
 
 ## Download
 
