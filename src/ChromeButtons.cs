@@ -36,24 +36,33 @@ namespace ChromeProfileStudio
         private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
 
         [DllImport("user32.dll")]
+        private static extern IntPtr GetAncestor(IntPtr hwnd, uint which);
+
+        [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hwnd, int command);
 
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hwnd);
 
-public static bool WaitAndClick(string buttonName, DateTime deadline)
+        public static bool WaitAndClick(string buttonName, DateTime deadline) { return WaitAndClick(buttonName, deadline, null); }
+
+        // With an appId only that profile's own windows are searched, so a
+        // button is never pressed in a window somebody else is using.
+        public static bool WaitAndClick(string buttonName, DateTime deadline, string appId)
         {
             while (DateTime.UtcNow < deadline)
             {
                 Application.DoEvents();
-                if (TryClick(buttonName)) return true;
+                if (TryClick(buttonName, appId)) return true;
                 Thread.Sleep(300);
             }
             return false;
         }
 
-public static bool TryClick(string buttonName)
+        private static bool TryClick(string buttonName, string appId)
         {
+            const uint rootOwner = 3;
+            System.Collections.Generic.List<IntPtr> own = appId == null ? null : Taskbar.WindowsWithAppId(appId);
             var windows = new System.Collections.Generic.List<IntPtr>();
             var chromeIds = new System.Collections.Generic.HashSet<uint>();
             foreach (Process chrome in Process.GetProcessesByName("chrome"))
@@ -66,7 +75,7 @@ public static bool TryClick(string buttonName)
             {
                 uint processId;
                 GetWindowThreadProcessId(hwnd, out processId);
-                if (chromeIds.Contains(processId))
+                if (chromeIds.Contains(processId) && (own == null || own.Contains(hwnd) || own.Contains(GetAncestor(hwnd, rootOwner))))
                 {
                     windows.Add(hwnd);
                     EnumChildWindows(hwnd, delegate(IntPtr child, IntPtr childIgnored)

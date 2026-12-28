@@ -375,6 +375,9 @@ namespace ChromeProfileStudio
             UiInvoke("setStartupDefault", startWithWindows);
             UiInvoke("setExtensionUi", extensionUrl.Text, autoInstallExtension.Checked);
             UiInvoke("updateRange");
+            if (Jsn.SetAside != null)
+                MessageBox.Show(this, "One of this app's own lists was damaged, so it started a new one. Your Chrome profiles are untouched.\r\n\r\n" +
+                    "The damaged file was kept here:\r\n" + Jsn.SetAside, "A list was damaged", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         // Started with the window, shown or not, so a start with Windows
@@ -668,15 +671,16 @@ namespace ChromeProfileStudio
             string store = installExtension ? "https://chromewebstore.google.com/detail/" + extensionId : null;
 
             // A running Chrome takes a new profile in when it is first opened,
-            // and its list is put right once it exits. Only adding an extension
-            // needs Chrome shut: its buttons can be found just in a Chrome this
-            // app started, and must not be pressed in somebody's own window.
-            if ((installExtension || !ChromeControl.IsRunning()) && !ChromeControl.EnsureClosed(this, "creating profiles")) { SetStatus("Creation cancelled; Chrome stayed open."); return; }
+            // and its list is put right once it exits. The extension buttons
+            // are then pressed only in the new profiles' own windows.
+            bool live = ChromeControl.IsRunning();
+            if (!live && !ChromeControl.EnsureClosed(this, "creating profiles")) { SetStatus("Creation cancelled; Chrome stayed open."); return; }
 
             var created = new System.Collections.Generic.List<ProfileEntry>();
             var firstSites = new System.Collections.Generic.Dictionary<string, string>();
             int errors = 0, installed = 0;
             batchRunning = true;
+            ChromeLive.Hold = true;
             PersistSettings();
             try
             {
@@ -728,18 +732,19 @@ namespace ChromeProfileStudio
 
                 if (installExtension)
                 {
-                    // All profiles now share one Chrome, so the install prompt is
-                    // found across every Chrome window rather than per process.
+                    // All profiles share one Chrome. If it was open already, the
+                    // prompt is looked for in the new profile's windows only.
                     foreach (ProfileEntry made in created)
                     {
-                        SetStatus("Approving the extension for " + made.Name + "...");
-                        bool addClicked = ChromeButtons.WaitAndClick("Add to Chrome", DateTime.UtcNow.AddSeconds(25));
-                        if (addClicked) ChromeButtons.WaitAndClick("Add extension", DateTime.UtcNow.AddSeconds(20));
+                        SetStatus("Approving the extension for " + made.Name + (live ? "... You can also click Add to Chrome in its window." : "..."));
+                        string appId = live ? Taskbar.AppIdFor(made) : null;
+                        bool addClicked = ChromeButtons.WaitAndClick("Add to Chrome", DateTime.UtcNow.AddSeconds(25), appId);
+                        if (addClicked) ChromeButtons.WaitAndClick("Add extension", DateTime.UtcNow.AddSeconds(20), appId);
                         DateTime wait = DateTime.UtcNow.AddSeconds(20);
                         while (DateTime.UtcNow < wait && !HasExtension(made.FolderPath, extensionId))
                         { Application.DoEvents(); Thread.Sleep(400); }
                         if (HasExtension(made.FolderPath, extensionId)) { installed++; AddActivity(made.Name + "   EXTENSION INSTALLED"); }
-                        else AddActivity(made.Name + "   EXTENSION INSTALL ERROR - prompt not found");
+                        else AddActivity(made.Name + (live ? "   EXTENSION NOT ADDED YET - click Add to Chrome in its window" : "   EXTENSION INSTALL ERROR - prompt not found"));
                     }
 
                     // The Web Store page was what opened, so the website
@@ -762,6 +767,7 @@ namespace ChromeProfileStudio
             finally
             {
                 batchRunning = false;
+                ChromeLive.Hold = false;
                 SetStatus(String.Format("{0} created - {1} already existed - {2} extensions added - {3} errors",
                     created.Count, skipped, installed, errors));
                 RefreshStats();

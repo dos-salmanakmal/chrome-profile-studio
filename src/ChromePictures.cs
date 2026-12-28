@@ -63,28 +63,23 @@ namespace ChromeProfileStudio
         private static Dictionary<string, ProfileNote> All()
         {
             if (cache != null) return cache;
-            cache = new Dictionary<string, ProfileNote>(StringComparer.OrdinalIgnoreCase);
-            try
+            var found = new Dictionary<string, ProfileNote>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in Jsn.Child(Jsn.ReadOwn(FilePath), "entries"))
             {
-                var root = Jsn.Read(FilePath);
-                var entries = Jsn.Child(root, "entries");
-                foreach (var pair in entries)
-                {
-                    var values = pair.Value as Dictionary<string, object>;
-                    if (values == null) continue;
-                    var note = new ProfileNote();
-                    note.Website = Jsn.Str(values, "website") ?? "";
-                    note.PicturePath = Jsn.Str(values, "picture") ?? "";
-                    note.PictureSha = Jsn.Str(values, "sha") ?? "";
-                    note.SourceSha = Jsn.Str(values, "sourceSha") ?? "";
-                    note.AvatarIndex = Jsn.Int(values, "avatarIndex", -1);
-                    note.OriginalAvatarIndex = Jsn.Int(values, "originalAvatarIndex", -1);
-                    note.Project = Jsn.Str(values, "project") ?? "";
-                    note.BaseName = Jsn.Str(values, "baseName") ?? "";
-                    cache[pair.Key] = note;
-                }
+                var values = pair.Value as Dictionary<string, object>;
+                if (values == null) continue;
+                var note = new ProfileNote();
+                note.Website = Jsn.Str(values, "website") ?? "";
+                note.PicturePath = Jsn.Str(values, "picture") ?? "";
+                note.PictureSha = Jsn.Str(values, "sha") ?? "";
+                note.SourceSha = Jsn.Str(values, "sourceSha") ?? "";
+                note.AvatarIndex = Jsn.Int(values, "avatarIndex", -1);
+                note.OriginalAvatarIndex = Jsn.Int(values, "originalAvatarIndex", -1);
+                note.Project = Jsn.Str(values, "project") ?? "";
+                note.BaseName = Jsn.Str(values, "baseName") ?? "";
+                found[pair.Key] = note;
             }
-            catch { }
+            cache = found;
             return cache;
         }
 

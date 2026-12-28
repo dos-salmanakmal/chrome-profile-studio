@@ -140,8 +140,10 @@ namespace ChromeProfileStudio
         public static List<ArchivedProfile> All()
         {
             if (index != null) return index;
-            if (handled == null) handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            index = Parse(handled);
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<ArchivedProfile> found = Parse(keys);
+            handled = keys;
+            index = found;
             return index;
         }
 
@@ -150,65 +152,58 @@ namespace ChromeProfileStudio
         private static List<ArchivedProfile> Parse(HashSet<string> handledInto)
         {
             var found = new List<ArchivedProfile>();
-            try
+            var root = Jsn.ReadOwn(IndexPath);
+            object handledValue;
+            if (root.TryGetValue("handled", out handledValue))
             {
-                var root = Jsn.Read(IndexPath);
-                object handledValue;
-                if (root.TryGetValue("handled", out handledValue))
-                {
-                    var keys = handledValue as object[];
-                    if (keys != null)
-                        foreach (object key in keys)
-                        {
-                            string text = Convert.ToString(key);
-                            if (!String.IsNullOrEmpty(text)) handledInto.Add(text);
-                        }
-                }
-                object listValue;
-                if (!root.TryGetValue("profiles", out listValue)) return found;
-                var items = listValue as object[];
-                if (items == null) return found;
-                foreach (object item in items)
-                {
-                    var values = item as Dictionary<string, object>;
-                    if (values == null) continue;
-                    var entry = new ArchivedProfile();
-                    entry.Id = Jsn.Str(values, "id") ?? "";
-                    entry.Name = Jsn.Str(values, "name") ?? "";
-                    entry.BaseName = Jsn.Str(values, "baseName") ?? "";
-                    entry.Website = Jsn.Str(values, "website") ?? "";
-                    entry.PicturePath = Jsn.Str(values, "picture") ?? "";
-                    entry.SourceSha = Jsn.Str(values, "sourceSha") ?? "";
-                    entry.OriginalAvatarIndex = Jsn.Int(values, "originalAvatarIndex", -1);
-                    entry.Project = Jsn.Str(values, "project") ?? "";
-                    entry.Reason = Jsn.Str(values, "reason") ?? ArchivedProfile.ReasonDeleted;
-                    entry.When = Jsn.Str(values, "when") ?? "";
-                    entry.Bytes = Convert.ToInt64(Jsn.Int(values, "kb", 0)) * 1024L;
-                    entry.Complete = Jsn.Int(values, "complete", 1) != 0;
-                    entry.Restored = Jsn.Int(values, "restored", 0) != 0;
-                    entry.RestoredAs = Jsn.Str(values, "restoredAs") ?? "";
-                    entry.RestoredKey = Jsn.Str(values, "restoredKey") ?? "";
-                    entry.HadShortcut = Jsn.Int(values, "shortcut", 0) != 0;
-                    if (entry.Id.Length > 0) found.Add(entry);
-                }
+                var keys = handledValue as object[];
+                if (keys != null)
+                    foreach (object key in keys)
+                    {
+                        string text = Convert.ToString(key);
+                        if (!String.IsNullOrEmpty(text)) handledInto.Add(text);
+                    }
             }
-            catch { }
+            object listValue;
+            if (!root.TryGetValue("profiles", out listValue)) return found;
+            var items = listValue as object[];
+            if (items == null) return found;
+            foreach (object item in items)
+            {
+                var values = item as Dictionary<string, object>;
+                if (values == null) continue;
+                var entry = new ArchivedProfile();
+                entry.Id = Jsn.Str(values, "id") ?? "";
+                entry.Name = Jsn.Str(values, "name") ?? "";
+                entry.BaseName = Jsn.Str(values, "baseName") ?? "";
+                entry.Website = Jsn.Str(values, "website") ?? "";
+                entry.PicturePath = Jsn.Str(values, "picture") ?? "";
+                entry.SourceSha = Jsn.Str(values, "sourceSha") ?? "";
+                entry.OriginalAvatarIndex = Jsn.Int(values, "originalAvatarIndex", -1);
+                entry.Project = Jsn.Str(values, "project") ?? "";
+                entry.Reason = Jsn.Str(values, "reason") ?? ArchivedProfile.ReasonDeleted;
+                entry.When = Jsn.Str(values, "when") ?? "";
+                entry.Bytes = Convert.ToInt64(Jsn.Int(values, "kb", 0)) * 1024L;
+                entry.Complete = Jsn.Int(values, "complete", 1) != 0;
+                entry.Restored = Jsn.Int(values, "restored", 0) != 0;
+                entry.RestoredAs = Jsn.Str(values, "restoredAs") ?? "";
+                entry.RestoredKey = Jsn.Str(values, "restoredKey") ?? "";
+                entry.HadShortcut = Jsn.Int(values, "shortcut", 0) != 0;
+                if (entry.Id.Length > 0) found.Add(entry);
+            }
             return found;
         }
 
         public static HashSet<string> Handled()
         {
-            if (handled != null) return handled;
-            handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             All();      // loads the index, which carries the list
             return handled;
         }
 
         public static List<string> HandledDirs()
         {
-            All();
             var dirs = new List<string>();
-            foreach (string key in handled) dirs.Add(key.Substring(key.LastIndexOf('|') + 1));
+            foreach (string key in Handled()) dirs.Add(key.Substring(key.LastIndexOf('|') + 1));
             return dirs;
         }
 
@@ -223,59 +218,59 @@ namespace ChromeProfileStudio
             Handled().Add(key);
         }
 
-        public static void Save()
+        public static void Save() { try { WriteIndex(); } catch { } }
+
+        // Throws when the list cannot be written, for the callers that must
+        // not go on to remove anything unless it was.
+        private static void WriteIndex()
         {
-            try
+            Directory.CreateDirectory(Root);
+
+            // Two of our own processes can hold the index at once - the
+            // window and a one-off run - and whoever saved last used to
+            // erase what the other had written. A park loses its entry
+            // that way while its folder stays on disk, and a closed
+            // section's data becomes unreachable: it happened here on
+            // 10 December. So the file is re-read and anything only it
+            // knows about is kept, as long as the copy it names is really
+            // there. An entry whose folder has gone was deliberately
+            // forgotten, and stays forgotten.
+            List<ArchivedProfile> mine = All();
+            foreach (ArchivedProfile other in Parse(Handled()))
             {
-                Directory.CreateDirectory(Root);
-
-                // Two of our own processes can hold the index at once - the
-                // window and a one-off run - and whoever saved last used to
-                // erase what the other had written. A park loses its entry
-                // that way while its folder stays on disk, and a closed
-                // section's data becomes unreachable: it happened here on
-                // 10 December. So the file is re-read and anything only it
-                // knows about is kept, as long as the copy it names is really
-                // there. An entry whose folder has gone was deliberately
-                // forgotten, and stays forgotten.
-                List<ArchivedProfile> mine = All();
-                foreach (ArchivedProfile other in Parse(Handled()))
-                {
-                    if (ById(other.Id) != null) continue;
-                    if (!Directory.Exists(other.FolderPath)) continue;
-                    mine.Add(other);
-                }
-
-                var items = new List<object>();
-                foreach (ArchivedProfile entry in All())
-                {
-                    var values = new Dictionary<string, object>();
-                    values["id"] = entry.Id;
-                    values["name"] = entry.Name;
-                    values["baseName"] = entry.BaseName;
-                    values["website"] = entry.Website;
-                    values["picture"] = entry.PicturePath;
-                    values["sourceSha"] = entry.SourceSha;
-                    values["originalAvatarIndex"] = entry.OriginalAvatarIndex;
-                    values["project"] = entry.Project;
-                    values["reason"] = entry.Reason;
-                    values["when"] = entry.When;
-                    values["kb"] = (int)(entry.Bytes / 1024L);
-                    values["complete"] = entry.Complete ? 1 : 0;
-                    values["restored"] = entry.Restored ? 1 : 0;
-                    values["restoredAs"] = entry.RestoredAs ?? "";
-                    values["restoredKey"] = entry.RestoredKey ?? "";
-                    values["shortcut"] = entry.HadShortcut ? 1 : 0;
-                    items.Add(values);
-                }
-                var root = new Dictionary<string, object>();
-                root["profiles"] = items.ToArray();
-                var keys = new List<object>();
-                foreach (string key in Handled()) keys.Add(key);
-                root["handled"] = keys.ToArray();
-                Jsn.Write(IndexPath, root);
+                if (ById(other.Id) != null) continue;
+                if (!Directory.Exists(other.FolderPath)) continue;
+                mine.Add(other);
             }
-            catch { }
+
+            var items = new List<object>();
+            foreach (ArchivedProfile entry in All())
+            {
+                var values = new Dictionary<string, object>();
+                values["id"] = entry.Id;
+                values["name"] = entry.Name;
+                values["baseName"] = entry.BaseName;
+                values["website"] = entry.Website;
+                values["picture"] = entry.PicturePath;
+                values["sourceSha"] = entry.SourceSha;
+                values["originalAvatarIndex"] = entry.OriginalAvatarIndex;
+                values["project"] = entry.Project;
+                values["reason"] = entry.Reason;
+                values["when"] = entry.When;
+                values["kb"] = (int)(entry.Bytes / 1024L);
+                values["complete"] = entry.Complete ? 1 : 0;
+                values["restored"] = entry.Restored ? 1 : 0;
+                values["restoredAs"] = entry.RestoredAs ?? "";
+                values["restoredKey"] = entry.RestoredKey ?? "";
+                values["shortcut"] = entry.HadShortcut ? 1 : 0;
+                items.Add(values);
+            }
+            var root = new Dictionary<string, object>();
+            root["profiles"] = items.ToArray();
+            var keys = new List<object>();
+            foreach (string key in Handled()) keys.Add(key);
+            root["handled"] = keys.ToArray();
+            Jsn.Write(IndexPath, root);
         }
 
         public static ArchivedProfile ById(string id)
@@ -349,9 +344,29 @@ namespace ChromeProfileStudio
             return false;
         }
 
+        // All of it or nothing: the original is deleted after this, so a copy
+        // that missed a file is removed again and the caller stops.
+        private static long CopyWhole(string source, string target)
+        {
+            var missed = new List<string>();
+            try
+            {
+                long written = CopyKeeping(source, target, missed);
+                if (missed.Count > 0)
+                    throw new IOException((missed.Count == 1 ? "1 file" : missed.Count + " files") +
+                        " could not be copied, so nothing was changed. The first was " + missed[0]);
+                return written;
+            }
+            catch
+            {
+                try { Directory.Delete(LongPath.Of(target), true); } catch { }
+                throw;
+            }
+        }
+
         // Copies a profile folder, leaving out what Chrome rebuilds by itself.
-        // Returns the number of bytes written.
-        public static long CopyKeeping(string source, string target)
+        // Returns the number of bytes written; missed gets what would not copy.
+        private static long CopyKeeping(string source, string target, List<string> missed)
         {
             long written = 0;
             source = LongPath.Of(source);
@@ -365,13 +380,17 @@ namespace ChromeProfileStudio
                     File.Copy(file, into, true);
                     written += new FileInfo(into).Length;
                 }
-                catch { }   // a file Chrome still holds open is not worth failing over
+                catch (Exception error)
+                {
+                    // One that has gone since the folder was listed is not missed.
+                    if (File.Exists(file)) missed.Add(Path.GetFileName(file) + ": " + error.Message);
+                }
             }
             foreach (string folder in Directory.GetDirectories(source))
             {
                 string name = Path.GetFileName(folder);
                 if (IsThrowaway(name)) continue;
-                written += CopyKeeping(folder, Path.Combine(target, name));
+                written += CopyKeeping(folder, Path.Combine(target, name), missed);
             }
             return written;
         }
@@ -396,14 +415,14 @@ namespace ChromeProfileStudio
             {
                 string from = Path.Combine(source, name);
                 if (!Directory.Exists(from)) continue;
-                written += CopyKeeping(from, Path.Combine(target, name));
+                written += CopyKeeping(from, Path.Combine(target, name), new List<string>());
             }
             return written;
         }
 
         // Takes a profile out of Chrome and keeps its data. Nothing is
         // destroyed: the folder is copied first and only then removed.
-        public static ArchivedProfile Park(ProfileEntry profile, string reason, string project, bool hadShortcut)
+        public static ArchivedProfile Park(ProfileEntry profile, string reason, string project)
         {
             ProfileNote note = AppRecord.For(profile.Key);
             var entry = new ArchivedProfile();
@@ -418,16 +437,26 @@ namespace ChromeProfileStudio
             entry.Reason = reason;
             entry.When = DateTime.Now.ToString("s", CultureInfo.InvariantCulture);
             entry.Complete = true;
-            entry.HadShortcut = hadShortcut;
+            List<string> shortcuts = Shell.ShortcutsFor(profile);
+            entry.HadShortcut = shortcuts.Count > 0;
 
             string target = Path.Combine(Root, entry.Id);
-            entry.Bytes = CopyKeeping(profile.FolderPath, target);
+            entry.Bytes = CopyWhole(profile.FolderPath, target);
+            try { File.Delete(Path.Combine(target, Taskbar.IconFile)); } catch { }
 
-            // Only once the copy exists does the profile leave Chrome. With
-            // Chrome running, leaving its list waits for Chrome to exit; the
-            // link lets the watcher put this copy back if Chrome rebuilds the
-            // profile blank in the meantime.
-            ChromeData.Forget(profile);
+            // Only once the copy exists and is listed does the profile leave
+            // Chrome. With Chrome running, leaving its list waits for Chrome to
+            // exit; the link lets the watcher put this copy back if Chrome
+            // rebuilds the profile blank in the meantime.
+            try
+            {
+                All().Add(entry);
+                WriteIndex();
+                ChromeData.Forget(profile);
+            }
+            catch { Forget(entry); throw; }
+            foreach (string path in shortcuts) Shell.RemoveShortcut(path);
+            Taskbar.Remove(profile);
             ChromeLive.LinkArchive(profile.ProfileDir, entry.Id);
             if (Directory.Exists(profile.FolderPath))
             {
@@ -450,7 +479,6 @@ namespace ChromeProfileStudio
             foreach (ArchivedProfile older in new List<ArchivedProfile>(All()))
                 if (older.Restored && IsCopyOf(older, profile.Key, profile.Name)) Forget(older);
 
-            All().Add(entry);
             Save();
             return entry;
         }
@@ -480,12 +508,22 @@ namespace ChromeProfileStudio
 
             // The archived Preferences and Secure Preferences carry the real
             // settings, so they go in before the name and avatar are set again.
-            if (entry.MoveIn && String.IsNullOrEmpty(intoDir) && Directory.Exists(entry.FolderPath))
+            try
             {
-                Directory.Delete(LongPath.Of(made.FolderPath), true);    // only what CreateProfile just wrote
-                Directory.Move(entry.FolderPath, made.FolderPath);
+                if (entry.MoveIn && String.IsNullOrEmpty(intoDir) && Directory.Exists(entry.FolderPath))
+                {
+                    Directory.Delete(LongPath.Of(made.FolderPath), true);    // only what CreateProfile just wrote
+                    Directory.Move(entry.FolderPath, made.FolderPath);
+                }
+                else if (Directory.Exists(entry.FolderPath)) CopyWhole(entry.FolderPath, made.FolderPath);
             }
-            else if (Directory.Exists(entry.FolderPath)) CopyKeeping(entry.FolderPath, made.FolderPath);
+            catch
+            {
+                // Not half a profile in Chrome: it leaves, and the copy stays.
+                ChromeData.Forget(made);
+                ChromeLive.LinkArchive(made.ProfileDir, entry.Id);
+                throw;
+            }
 
             ChromeData.Rename(made, name);
             int avatar = AvatarCatalog.IsPictureIndex(entry.OriginalAvatarIndex)
@@ -513,6 +551,13 @@ namespace ChromeProfileStudio
             entry.RestoredAs = name ?? "";
             entry.RestoredKey = key ?? "";
             Save();
+        }
+
+        // A restored profile went to another folder; its kept copy follows it.
+        public static void Moved(string fromKey, string toKey)
+        {
+            foreach (ArchivedProfile entry in All())
+                if (String.Equals(entry.RestoredKey, fromKey, StringComparison.OrdinalIgnoreCase)) entry.RestoredKey = toKey;
         }
 
         private static bool IsCopyOf(ArchivedProfile entry, string key, string name)
@@ -559,7 +604,9 @@ namespace ChromeProfileStudio
                     if (String.Equals(other.Name, entry.RestoredAs, StringComparison.CurrentCultureIgnoreCase))
                     { superseded = true; break; }
                 }
-                if (superseded || RestoredIsLive(entry, everyone)) { Forget(entry); cleared++; }
+                // Still waiting in the queue: Chrome has not accepted it yet.
+                bool waiting = ChromeLive.IsQueued(entry.RestoredKey.Substring(entry.RestoredKey.LastIndexOf('|') + 1));
+                if (superseded || (!waiting && RestoredIsLive(entry, everyone))) { Forget(entry); cleared++; }
             }
             return cleared;
         }
@@ -578,7 +625,7 @@ namespace ChromeProfileStudio
                 if (entry.Reason != ArchivedProfile.ReasonParked || !Directory.Exists(entry.FolderPath)) continue;
                 if (best == null || String.CompareOrdinal(entry.When, best.When) > 0) best = entry;
             }
-            if (best == null || LooksLive(name, best.BaseName, everyone)) return null;
+            if (best == null || LooksLive(name, name, everyone)) return null;
             if (!String.IsNullOrEmpty(best.Project) && Projects.ById(best.Project) == null) return null;
             best.Restored = false;
             best.RestoredAs = "";
@@ -724,13 +771,6 @@ namespace ChromeProfileStudio
             var rescued = new List<ArchivedProfile>();
 
             var live = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var liveNames = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
-            // A profile in a section wears its tag, so its Chrome name never
-            // equals the plain name an archive entry or a safety copy recorded
-            // before it joined - or before the section was renamed. Matching on
-            // the name alone therefore misses exactly the profiles sections are
-            // made of, which is how four phantoms survived the first sweep.
-            var liveSectionBases = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
             foreach (ProfileEntry profile in everyone)
             {
                 // Chrome's Local State can list a profile whose folder is not
@@ -741,31 +781,11 @@ namespace ChromeProfileStudio
                 // phantom, so liveness is read from the disk, not the list.
                 if (!Directory.Exists(profile.FolderPath)) continue;
                 live.Add(SafetyFolder(profile.Key));
-                liveNames.Add(profile.Name);
-                ProfileNote note = AppRecord.For(profile.Key);
-                if (!String.IsNullOrEmpty(note.Project) && !String.IsNullOrEmpty(note.BaseName))
-                    liveSectionBases.Add(note.BaseName);
             }
 
-            // Phantoms an earlier build already wrote into the index: a rescued
-            // entry whose profile is in Chrome right now was never deleted.
-            // Restoring one would hand back a second copy of a live profile.
-            // This runs before the folder scan below, and whether or not any
-            // safety copies exist, because the bad entries are in the index.
-            // Only a rescued copy is swept. A complete entry was archived by
-            // the app on purpose, and two profiles may honestly share a base
-            // name, so throwing one of those away on a name match could
-            // destroy the only copy of something real.
-            var stale = new List<ArchivedProfile>();
-            foreach (ArchivedProfile old in Deleted())
-            {
-                // A copy kept after a restore is deliberate - its profile being
-                // live is the whole point - so it is never swept.
-                if (old.Restored) continue;
-                if (!old.Complete && IsOfALiveProfile(old.Name, old.BaseName, liveNames, liveSectionBases))
-                    stale.Add(old);
-            }
-            foreach (ArchivedProfile old in stale) Forget(old);
+            // Not one normal profile in sight means Chrome's list could not be
+            // read, not that every profile was deleted.
+            if (!everyone.Exists(delegate(ProfileEntry p) { return !p.Legacy && live.Contains(SafetyFolder(p.Key)); })) return rescued;
 
             if (!Directory.Exists(SafetyRoot)) return rescued;
 
@@ -787,18 +807,8 @@ namespace ChromeProfileStudio
 
                     var entry = new ArchivedProfile();
                     entry.Name = Jsn.Str(about, "name") ?? "a profile";
-
-                    // The profile this copy belongs to is open in Chrome right
-                    // now, so the copy is stale rather than a deletion.
-                    // Rescuing it would offer a restore that duplicates a live
-                    // profile. The folder name is checked above and is the
-                    // reliable test; this catches a copy whose folder was
-                    // reused after a section was closed and reopened.
-                    string copyBase = Jsn.Str(about, "baseName") ?? entry.Name;
-                    if (IsOfALiveProfile(entry.Name, copyBase, liveNames, liveSectionBases))
-                    { TryDelete(folder); continue; }
                     entry.Id = MakeId(entry.Name);
-                    entry.BaseName = copyBase;
+                    entry.BaseName = Jsn.Str(about, "baseName") ?? entry.Name;
                     entry.Website = Jsn.Str(about, "website") ?? "";
                     entry.PicturePath = Jsn.Str(about, "picture") ?? "";
                     entry.SourceSha = Jsn.Str(about, "sourceSha") ?? "";
@@ -810,9 +820,8 @@ namespace ChromeProfileStudio
                     // websites keep locally are not in it.
                     entry.Complete = false;
 
-                    entry.Bytes = CopyKeeping(dataPath, Path.Combine(Root, entry.Id));
+                    entry.Bytes = CopyWhole(dataPath, Path.Combine(Root, entry.Id));
                     All().Add(entry);
-                    rescued.Add(entry);
 
                     // The profile is gone from Chrome and its data is on the
                     // Deleted page now. The background copier works from a
@@ -820,11 +829,14 @@ namespace ChromeProfileStudio
                     // straight back; without this the same profile is rescued
                     // twice and the page shows it twice.
                     MarkHandled(key);
+                    // The safety copy goes only once the new one is listed.
+                    try { WriteIndex(); }
+                    catch { Handled().Remove(key); Forget(entry); throw; }
+                    rescued.Add(entry);
                     TryDelete(folder);
                 }
                 catch { }
             }
-            if (rescued.Count > 0) Save();
             return rescued;
         }
 

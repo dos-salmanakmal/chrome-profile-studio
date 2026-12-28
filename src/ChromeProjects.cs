@@ -57,31 +57,28 @@ namespace ChromeProfileStudio
         public static List<Project> All()
         {
             if (cache != null) return cache;
-            cache = new List<Project>();
-            try
+            var found = new List<Project>();
+            var root = Jsn.ReadOwn(FilePath);
+            object listValue;
+            if (root.TryGetValue("projects", out listValue))
             {
-                var root = Jsn.Read(FilePath);
-                object listValue;
-                if (root.TryGetValue("projects", out listValue))
-                {
-                    var items = listValue as object[];
-                    if (items != null)
-                        foreach (object item in items)
-                        {
-                            var values = item as Dictionary<string, object>;
-                            if (values == null) continue;
-                            var project = new Project();
-                            project.Id = Jsn.Str(values, "id") ?? "";
-                            project.Name = Jsn.Str(values, "name") ?? "";
-                            project.Tag = Jsn.Str(values, "tag") ?? "";
-                            project.Created = Jsn.Str(values, "created") ?? "";
-                            string format = Jsn.Str(values, "format");
-                            project.Format = String.IsNullOrEmpty(format) ? Project.FormatTagComma : format;
-                            if (project.Id.Length > 0) cache.Add(project);
-                        }
-                }
+                var items = listValue as object[];
+                if (items != null)
+                    foreach (object item in items)
+                    {
+                        var values = item as Dictionary<string, object>;
+                        if (values == null) continue;
+                        var project = new Project();
+                        project.Id = Jsn.Str(values, "id") ?? "";
+                        project.Name = Jsn.Str(values, "name") ?? "";
+                        project.Tag = Jsn.Str(values, "tag") ?? "";
+                        project.Created = Jsn.Str(values, "created") ?? "";
+                        string format = Jsn.Str(values, "format");
+                        project.Format = String.IsNullOrEmpty(format) ? Project.FormatTagComma : format;
+                        if (project.Id.Length > 0) found.Add(project);
+                    }
             }
-            catch { }
+            cache = found;
             return cache;
         }
 
@@ -325,10 +322,7 @@ namespace ChromeProfileStudio
         // Parks a single member: the same as closing the section, for one.
         public static void CloseOne(Project project, ProfileEntry profile)
         {
-            List<string> shortcuts = Shell.ShortcutsFor(profile);
-            foreach (string path in shortcuts) Shell.RemoveShortcut(path);
-            Taskbar.Remove(profile);
-            Archive.Park(profile, ArchivedProfile.ReasonParked, project.Id, shortcuts.Count > 0);
+            Archive.Park(profile, ArchivedProfile.ReasonParked, project.Id);
         }
 
         // Sends every open member to the Deleted tab. Parked members are never
@@ -340,10 +334,7 @@ namespace ChromeProfileStudio
             int sent = 0;
             foreach (ProfileEntry profile in Members(project, everyone))
             {
-                List<string> shortcuts = Shell.ShortcutsFor(profile);
-                foreach (string path in shortcuts) Shell.RemoveShortcut(path);
-                Taskbar.Remove(profile);
-                Archive.Park(profile, ArchivedProfile.ReasonDeleted, "", shortcuts.Count > 0);
+                Archive.Park(profile, ArchivedProfile.ReasonDeleted, "");
                 sent++;
             }
             keptParked = Archive.InProject(project.Id).Count;
@@ -464,7 +455,7 @@ namespace ChromeProfileStudio
             if (live && intoDir != null)
                 foreach (ProfileEntry made in opened) ChromeLive.Launch(chromeExe, made);
 
-            said.Add(chosen.Count == 1 ? "1 profile is back." : chosen.Count + " profiles are back.");
+            if (opened.Count > 0) said.Add(opened.Count == 1 ? "1 profile is back." : opened.Count + " profiles are back.");
             if (plain.Count > 0)
                 said.Add("No picture slot was free for " + String.Join(", ", plain.ToArray()) +
                          " - the picture is remembered and can be put on later.");

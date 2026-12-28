@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -264,30 +265,23 @@ namespace ChromeProfileStudio
         private static Dictionary<string, Pending> Queue()
         {
             if (queue != null) return queue;
-            queue = new Dictionary<string, Pending>(StringComparer.OrdinalIgnoreCase);
-            try
+            var found = new Dictionary<string, Pending>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in Jsn.Child(Jsn.ReadOwn(FilePath), "profiles"))
             {
-                if (File.Exists(FilePath))
-                {
-                    var root = Jsn.Read(FilePath);
-                    foreach (var pair in Jsn.Child(root, "profiles"))
-                    {
-                        var values = pair.Value as Dictionary<string, object>;
-                        if (values == null) continue;
-                        var item = new Pending();
-                        item.Remove = Jsn.Int(values, "remove", 0) == 1;
-                        item.Add = Jsn.Int(values, "add", 0) == 1;
-                        item.Name = values.ContainsKey("name") ? Jsn.Str(values, "name") : null;
-                        item.Avatar = Jsn.Int(values, "avatar", -1);
-                        item.ArchiveId = Jsn.Str(values, "archive") ?? "";
-                        item.MovedTo = Jsn.Str(values, "moved") ?? "";
-                        item.Dropped = Jsn.Int(values, "dropped", 0) == 1;
-                        item.StandIn = Jsn.Int(values, "standin", 0) == 1;
-                        queue[pair.Key] = item;
-                    }
-                }
+                var values = pair.Value as Dictionary<string, object>;
+                if (values == null) continue;
+                var item = new Pending();
+                item.Remove = Jsn.Int(values, "remove", 0) == 1;
+                item.Add = Jsn.Int(values, "add", 0) == 1;
+                item.Name = values.ContainsKey("name") ? Jsn.Str(values, "name") : null;
+                item.Avatar = Jsn.Int(values, "avatar", -1);
+                item.ArchiveId = Jsn.Str(values, "archive") ?? "";
+                item.MovedTo = Jsn.Str(values, "moved") ?? "";
+                item.Dropped = Jsn.Int(values, "dropped", 0) == 1;
+                item.StandIn = Jsn.Int(values, "standin", 0) == 1;
+                found[pair.Key] = item;
             }
-            catch { }
+            queue = found;
             return queue;
         }
 
@@ -349,6 +343,8 @@ namespace ChromeProfileStudio
         {
             Pending item = Slot(dir);
             item.Remove = false; item.Add = true; item.Name = name; item.Avatar = avatar; item.ArchiveId = ""; item.MovedTo = ""; item.Dropped = false; item.StandIn = false;
+            unmet.Remove(dir);
+            introTries.Remove(dir);
             SaveQueue();
         }
 
@@ -358,6 +354,7 @@ namespace ChromeProfileStudio
             item.Remove = false; item.Dropped = false; item.StandIn = false;
             if (name != null) item.Name = name;
             if (avatar >= 0) item.Avatar = avatar;
+            unmet.Remove(dir);
             SaveQueue();
         }
 
@@ -496,6 +493,10 @@ namespace ChromeProfileStudio
         private static string chromeExe;
         private static readonly Dictionary<string, DateTime> lastTry = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         private static bool busy;
+        // Set while profiles are being created: their windows are busy then.
+        public static bool Hold;
+        private static readonly Dictionary<string, DateTime> unmet = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, int> introTries = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         public static void StartWatching(string exe)
         {
@@ -557,7 +558,9 @@ namespace ChromeProfileStudio
             // Everything the app knows about it follows it to the new folder,
             // and the old folder is not mistaken for a deletion in Chrome.
             AppRecord.Move(profile.Key, moved.Key);
+            Archive.Moved(profile.Key, moved.Key);
             Archive.MarkHandled(profile.Key);
+            Archive.Save();
             Archive.DropSafetyCopy(profile.Key);
             Taskbar.Forget();
             return moved;
@@ -606,11 +609,11 @@ namespace ChromeProfileStudio
         private static void Tick()
         {
             if (busy) return;
-            ClearGhosts();
-            if (Queue().Count == 0) { Badges.Prevent(); return; }
             busy = true;
             try
             {
+                ClearGhosts();
+                if (Queue().Count == 0) { Badges.Prevent(); return; }
                 Recheck();
                 if (!MainRunning())
                 {
@@ -648,10 +651,103 @@ namespace ChromeProfileStudio
                         : Redirect(pair.Key, pair.Value.MovedTo);
                     if (!String.IsNullOrEmpty(said)) Raise(said);
                 }
+                IntroduceNext();
             }
             catch { }
             finally { busy = false; }
         }
+
+        // ------------------------------------- profiles Chrome has not met --
+        // A running Chrome lists a new profile only once it has been opened. So
+        // each one is opened for a moment, hidden, one at a time, and Chrome's
+        // own menu shows it without waiting for Chrome to close.
+        private static void IntroduceNext()
+        {
+            if (Hold || DialogOpen() || String.IsNullOrEmpty(chromeExe) || !File.Exists(chromeExe)) return;
+            if (Taskbar.WindowsOfProcesses(MainChromePids()).Count == 0) return;
+            foreach (string dir in Added())
+            {
+                var profile = new ProfileEntry();
+                profile.UserDataDir = ChromeData.UserDataRoot;
+                profile.ProfileDir = dir;
+                string preferences = Path.Combine(profile.FolderPath, "Preferences");
+                if (!File.Exists(preferences) || ChromeLists(dir) || Taskbar.WindowsWithAppId(Taskbar.AppIdFor(profile)).Count > 0)
+                { unmet.Remove(dir); continue; }
+                DateTime since;
+                if (!unmet.TryGetValue(dir, out since)) { unmet[dir] = DateTime.UtcNow; continue; }
+                // Chrome's list on disk runs behind, and the app may still be
+                // writing the profile's name or picture.
+                if ((DateTime.UtcNow - since).TotalSeconds < 10 ||
+                    (DateTime.UtcNow - File.GetLastWriteTimeUtc(preferences)).TotalSeconds < 10) continue;
+                int tries;
+                introTries.TryGetValue(dir, out tries);
+                if (tries >= 3) continue;
+                introTries[dir] = tries + 1;
+                Introduce(profile);
+                unmet[dir] = DateTime.UtcNow.AddSeconds(20);
+                return;
+            }
+        }
+
+        private static void Introduce(ProfileEntry profile)
+        {
+            string appId = Taskbar.AppIdFor(profile);
+            IntPtr before = GetForegroundWindow();
+            // A title of its own, so only this window is hidden and closed.
+            string mark = "ProfileStudio-" + profile.ProfileDir.Replace(' ', '-') + "-" + Guid.NewGuid().ToString("N");
+            var psi = new ProcessStartInfo(chromeExe, "--user-data-dir=\"" + profile.UserDataDir + "\" --profile-directory=\"" + profile.ProfileDir +
+                "\" --no-first-run --no-default-browser-check --window-size=200,120 --app=\"data:text/html,<title>" + mark + "</title>\"");
+            psi.UseShellExecute = false;
+            try { Process.Start(psi); } catch { return; }
+
+            IntPtr window = IntPtr.Zero;
+            DateTime asked = DateTime.MinValue;
+            DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (window == IntPtr.Zero)
+                    foreach (IntPtr one in Taskbar.WindowsOfProcesses(MainChromePids()))
+                        if (Taskbar.TitleOf(one).IndexOf(mark, StringComparison.Ordinal) >= 0) { window = one; Taskbar.HideWindow(one); break; }
+                if (window != IntPtr.Zero)
+                {
+                    if (!IsWindow(window)) break;
+                    if ((DateTime.UtcNow - asked).TotalMilliseconds >= 500) { asked = DateTime.UtcNow; Taskbar.CloseWindow(window); }
+                }
+                Application.DoEvents();
+                Thread.Sleep(10);
+            }
+            if (window == IntPtr.Zero) return;
+            if (before != IntPtr.Zero && GetForegroundWindow() != before) SetForegroundWindow(before);
+
+            // Until Chrome lets go of it, or it was opened for real meanwhile.
+            deadline = DateTime.UtcNow.AddSeconds(8);
+            while (DateTime.UtcNow < deadline && Taskbar.WindowsWithAppId(appId).Count == 0 && !Readable(profile.FolderPath))
+            {
+                Application.DoEvents();
+                Thread.Sleep(100);
+            }
+            Taskbar.BadgesRedrawn();
+        }
+
+        // A question is on screen; nothing may happen behind it.
+        private static bool DialogOpen()
+        {
+            foreach (Form form in Application.OpenForms)
+                if (form.Modal || (form.IsHandleCreated && !IsWindowEnabled(form.Handle))) return true;
+            return false;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowEnabled(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hwnd);
 
         // ------------------------------------------- entries without a folder --
         // Chrome goes on listing a profile whose folder is gone, and opening it
@@ -855,6 +951,7 @@ namespace ChromeProfileStudio
             SaveQueue();
             List<string> said = Projects.Reopen(project, new List<ArchivedProfile> { entry }, chromeExe, dir);
             Taskbar.Forget();
+            if (!entry.Restored) return said[0];       // it could not be brought back; this says why
             return "\"" + entry.Name + "\" was opened from Chrome's menu, so it was brought back" +
                    (project == null ? "" : " from \"" + project.Name + "\"") + " with its tabs and logins." + (said.Count > 1 ? "  " + said[0] : "");
         }

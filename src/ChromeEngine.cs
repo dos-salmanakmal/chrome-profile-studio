@@ -20,6 +20,9 @@ namespace ChromeProfileStudio
     // semantic differences, so rewriting whole files is safe.
     internal static class Jsn
     {
+        // Where a damaged list of the app's own was moved to, if one was found.
+        public static string SetAside;
+
         private static JavaScriptSerializer Serializer()
         {
             var s = new JavaScriptSerializer();
@@ -35,6 +38,31 @@ namespace ChromeProfileStudio
             if (text.Length == 0) return new Dictionary<string, object>();
             var parsed = Serializer().DeserializeObject(text) as Dictionary<string, object>;
             return parsed ?? new Dictionary<string, object>();
+        }
+
+        // For the app's own lists. A damaged one is moved aside, never written
+        // over; one that is only busy is waited for, and then throws, so it is
+        // not mistaken for an empty list and saved that way.
+        public static Dictionary<string, object> ReadOwn(string path)
+        {
+            for (int tries = 0; ; tries++)
+            {
+                try
+                {
+                    if (!File.Exists(path)) return new Dictionary<string, object>();
+                    var parsed = Serializer().DeserializeObject(File.ReadAllText(path, Encoding.UTF8)) as Dictionary<string, object>;
+                    if (parsed != null) return parsed;
+                    break;
+                }
+                catch (ArgumentException) { break; }
+                catch (InvalidOperationException) { break; }
+                catch (IOException) { if (tries >= 10) throw; }
+                Thread.Sleep(100);
+            }
+            string aside = path + ".damaged-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+            File.Move(path, aside);
+            SetAside = aside;
+            return new Dictionary<string, object>();
         }
 
         public static void Write(string path, Dictionary<string, object> data)

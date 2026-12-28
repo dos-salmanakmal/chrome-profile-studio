@@ -567,26 +567,36 @@ namespace ChromeProfileStudio
 
         // Delete destroys nothing: the profile is archived, and the Deleted
         // page brings it back. So one plain confirmation, not two.
+        // Changes still waiting for Chrome to close go in now if it has.
+        private static void WriteWaiting() { if (!ChromeControl.IsRunning()) ChromeLive.Apply(); }
+
+        private bool Free(List<ProfileEntry> profiles, string because)
+        {
+            WriteWaiting();
+            return ChromeLive.FreeProfiles(owner, profiles, because, true);
+        }
+
+        private static string NamesLater()
+        {
+            return ChromeLive.MainRunning() ? " Chrome's own menu shows the new names once Chrome is next closed." : "";
+        }
+
         internal string DeleteProfile(string key)
         {
             ProfileEntry profile = Find(key);
             if (profile == null) return "That profile is no longer there.";
-            if (!ChromeControl.EnsureClosed(owner, "deleting a profile")) return "";
             DialogResult answer = MessageBox.Show(owner,
                 "Delete \"" + profile.Name + "\"?\r\n\r\n" +
                 "It leaves Chrome, but nothing is thrown away: its tabs, cookies, logins, bookmarks " +
                 "and history are kept on the Deleted page, where you can put it back at any time.",
                 "Delete profile", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return "";
+            if (!Free(new List<ProfileEntry> { profile }, "deleting \"" + profile.Name + "\"")) return "";
 
             try
             {
                 string wasIn = AppRecord.For(profile.Key).Project;
-                List<string> shortcuts = Shell.ShortcutsFor(profile);
-                foreach (string path in shortcuts) Shell.RemoveShortcut(path);
-                Taskbar.Remove(profile);
-
-                ArchivedProfile entry = Archive.Park(profile, ArchivedProfile.ReasonDeleted, "", shortcuts.Count > 0);
+                ArchivedProfile entry = Archive.Park(profile, ArchivedProfile.ReasonDeleted, "");
                 return "\"" + entry.Name + "\" is on the Deleted page - " + Archive.Humanise(entry.Bytes) + " kept." +
                     (String.IsNullOrEmpty(wasIn) ? "" : " It also left its project.");
             }
@@ -598,7 +608,7 @@ namespace ChromeProfileStudio
         {
             List<ProfileEntry> picked = FindMany(keys);
             if (picked.Count == 0) return "Tick the profiles you want in the project first.";
-            if (!ChromeControl.EnsureClosed(owner, "putting profiles into a project")) return "";
+            WriteWaiting();
 
             Project project = null;
             using (var chooser = new ChooseSectionDialog(picked.Count, Projects.All()))
@@ -618,7 +628,7 @@ namespace ChromeProfileStudio
             {
                 foreach (ProfileEntry profile in picked) Projects.Join(profile, project);
                 return picked.Count + (picked.Count == 1 ? " profile is" : " profiles are") +
-                    " now in \"" + project.Name + "\", named like " + Projects.NameIn(project, "Admin") + ".";
+                    " now in \"" + project.Name + "\", named like " + Projects.NameIn(project, "Admin") + "." + NamesLater();
             }
             catch (Exception error) { return Fail("put the profiles in that project", error); }
         }
@@ -734,10 +744,7 @@ namespace ChromeProfileStudio
             if (!ChromeLive.FreeProfiles(owner, new List<ProfileEntry> { profile }, "parking \"" + profile.Name + "\"", true)) return "";
             try
             {
-                List<string> shortcuts = Shell.ShortcutsFor(profile);
-                foreach (string path in shortcuts) Shell.RemoveShortcut(path);
-                Taskbar.Remove(profile);
-                Archive.Park(profile, ArchivedProfile.ReasonParked, "", shortcuts.Count > 0);
+                Archive.Park(profile, ArchivedProfile.ReasonParked, "");
                 return "\"" + profile.Name + "\" is parked, with tabs, cookies and logins kept. Unpark brings it back.";
             }
             catch (Exception error) { return Fail("park " + profile.Name, error); }
@@ -901,7 +908,7 @@ namespace ChromeProfileStudio
             using (var dialog = new ProjectNameDialog("Rename project", project))
             {
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return "";
-                if (!ChromeControl.EnsureClosed(owner, "renaming a project")) return "";
+                WriteWaiting();
                 try
                 {
                     project.Name = dialog.ProjectName;
@@ -912,7 +919,7 @@ namespace ChromeProfileStudio
                     foreach (ProfileEntry profile in Projects.Members(project, rows))
                         ChromeData.Rename(profile, Projects.NameIn(project, Projects.BaseNameOf(profile)));
                     return "Project is now \"" + project.Name + "\", with profiles named like " +
-                        Projects.NameIn(project, "Admin") + ".";
+                        Projects.NameIn(project, "Admin") + "." + NamesLater();
                 }
                 catch (Exception error) { return Fail("rename the project", error); }
             }
@@ -941,12 +948,13 @@ namespace ChromeProfileStudio
                 "Ungroup project", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return "";
 
-            if (members.Count > 0 && !ChromeControl.EnsureClosed(owner, "ungrouping a project")) return "";
+            WriteWaiting();
             try
             {
                 foreach (ProfileEntry profile in members) Projects.Leave(profile);
                 Projects.Remove(project);
-                return "\"" + project.Name + "\" is gone. Its profiles kept their data and their plain names.";
+                return "\"" + project.Name + "\" is gone. Its profiles kept their data and their plain names." +
+                    (members.Count > 0 ? NamesLater() : "");
             }
             catch (Exception error) { return Fail("ungroup the project", error); }
         }
@@ -969,8 +977,6 @@ namespace ChromeProfileStudio
                     "Project is parked", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return "";
             }
-            if (!ChromeControl.EnsureClosed(owner, "deleting a project")) return "";
-
             DialogResult answer = MessageBox.Show(owner,
                 "Delete the " + members.Count + " open profiles in \"" + project.Name + "\"?\r\n\r\n" +
                 "They leave Chrome and land on the Deleted page with their tabs, cookies, logins, bookmarks " +
@@ -980,6 +986,7 @@ namespace ChromeProfileStudio
                     : " The project disappears with them."),
                 "Delete project", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return "";
+            if (!Free(members, "deleting \"" + project.Name + "\"")) return "";
 
             try
             {
@@ -999,7 +1006,7 @@ namespace ChromeProfileStudio
         {
             ArchivedProfile entry = Archive.ById(id);
             if (entry == null) return "That archived profile is gone.";
-            if (!ChromeControl.EnsureClosed(owner, "restoring a profile")) return "";
+            WriteWaiting();
             DialogResult answer = MessageBox.Show(owner,
                 "Bring \"" + entry.Name + "\" back into Chrome?\r\n\r\n" +
                 (entry.Complete
@@ -1164,7 +1171,7 @@ namespace ChromeProfileStudio
             Cursor.Current = Cursors.WaitCursor;
             try { said = file.PutBack(chosen, made, ChromeExe); }
             finally { Cursor.Current = Cursors.Default; }
-            said.Insert(0, Count(chosen.Count) + " restored." + (ChromeLive.MainRunning() ? " Open them from the list; Chrome's own menu shows them all once Chrome is next closed." : ""));
+            said.Insert(0, Count(chosen.Count) + " restored." + (ChromeLive.MainRunning() ? " Open them from the list; Chrome's own menu shows them within a minute or so." : ""));
             if (!sameKey) OfferExtensions(chosen, made);
             return String.Join("  ", said.ToArray());
         }

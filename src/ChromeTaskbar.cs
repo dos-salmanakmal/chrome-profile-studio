@@ -25,7 +25,7 @@ namespace ChromeProfileStudio
     // windows and gives each profile window its picture.
     internal static class Taskbar
     {
-        private const string IconFile = "Profile Studio Taskbar.ico";
+        internal const string IconFile = "Profile Studio Taskbar.ico";
 
         // ------------------------------------------------- the picture file --
         // The plain picture, kept in the profile folder so it goes wherever
@@ -551,6 +551,16 @@ namespace ChromeProfileStudio
         public static void CloseWindow(IntPtr hwnd) { PostMessage(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero); }
 
         public static void HideWindow(IntPtr hwnd) { ShowWindow(hwnd, 0); }
+
+        public static string TitleOf(IntPtr hwnd)
+        {
+            var text = new StringBuilder(256);
+            GetWindowText(hwnd, text, text.Capacity);
+            return text.ToString();
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
 
         // Chrome's list of profiles changed, so its badges are back on.
         public static void BadgesRedrawn() { badgesBack = true; }
