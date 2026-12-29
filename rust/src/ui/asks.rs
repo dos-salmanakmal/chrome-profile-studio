@@ -314,7 +314,6 @@ impl Studio {
                     close |= yes || no;
                     if yes {
                         self.settings.shortcuts = *shortcuts;
-                        self.form.shortcuts = *shortcuts;
                         if self.settings.start_with_windows != *startup {
                             self.set_startup(*startup);
                         }

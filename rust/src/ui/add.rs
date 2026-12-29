@@ -13,7 +13,7 @@ pub struct Form {
     pub store_url: String,
     pub extension: bool,
     pub restore: bool,
-    pub shortcuts: bool,
+    pub sent: Option<(Batch, Receiver<()>)>, // the batch being made, and word that its profiles exist
     focus: bool,
     made: Option<Receiver<String>>, // a project being made from the form
     chrome: Option<Receiver<String>>, // a chrome.exe being looked for
@@ -28,11 +28,32 @@ impl Form {
             store_url: settings.store_url.clone(),
             extension: settings.extension,
             restore: true,
-            shortcuts: settings.shortcuts,
+            sent: None,
             focus: false,
             made: None,
             chrome: None,
         }
+    }
+
+    // Emptied once its profiles exist, unless it has been changed since.
+    fn clear_if_created(&mut self) -> bool {
+        let Some((batch, created)) = &self.sent else { return false };
+        if created.try_recv().is_err() {
+            return false;
+        }
+        let same = (self.names.is_empty() || self.names == batch.names)
+            && self.website == batch.website
+            && self.project == batch.project
+            && self.store_url == batch.store_url;
+        self.sent = None;
+        if same {
+            self.names.clear();
+            self.website.clear();
+            self.project.clear();
+            self.store_url.clear();
+            self.extension = false;
+        }
+        same
     }
 
     fn count(&self) -> usize {
@@ -81,6 +102,11 @@ impl Studio {
         }
         if let Some(path) = self.form.chrome.as_ref().and_then(|c| c.try_recv().ok()) {
             self.set_chrome(path);
+        }
+        if self.form.clear_if_created() {
+            self.settings.store_url.clear();
+            self.settings.extension = false;
+            self.save_settings();
         }
         // Gone since it was chosen: back to no project.
         if self.view.ready && !self.view.projects.iter().any(|p| p.id == self.form.project) && !self.worker.busy() {
@@ -164,7 +190,10 @@ impl Studio {
         label(ui, "Options");
         check(ui, &mut self.form.extension, "Auto-add the extension to profiles in this batch");
         check(ui, &mut self.form.restore, "Open each new profile with \"Continue where you left off\"");
-        check(ui, &mut self.form.shortcuts, "Add a desktop shortcut for each profile");
+        // The same setting as on the Settings screen.
+        if check(ui, &mut self.settings.shortcuts, "Add a desktop shortcut for each profile").changed() {
+            self.save_settings();
+        }
 
         label(ui, "More tools");
         ui.horizontal(|ui| {
@@ -208,13 +237,12 @@ impl Studio {
         let batch = Batch {
             names,
             website: form.website.clone(),
-            shortcuts: form.shortcuts,
+            shortcuts: self.settings.shortcuts,
             restore: form.restore,
             extension: form.extension,
             store_url: form.store_url.clone(),
             project: form.project.clone(),
         };
-        self.settings.shortcuts = batch.shortcuts;
         self.settings.extension = batch.extension;
         self.settings.store_url = batch.store_url.clone();
         self.save_settings();
@@ -289,4 +317,35 @@ pub fn shown_path(ui: &mut Ui, path: &str, width: f32) {
     let at = rect.left_center() + vec2(14.0, 0.0);
     clipped(ui, ui.painter(), at, words, plain(13.0), skin.soft, rect.width() - 28.0);
     response.on_hover_text(words);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_form_empties_only_when_its_own_profiles_exist() {
+        let sent = |typed_since: &str, created: bool| {
+            let mut form = Form::new(&Settings::load(std::path::Path::new("no such file")));
+            form.names = "Admin".into();
+            form.website = "example.com".into();
+            let batch = Batch {
+                names: "Admin".into(),
+                website: "example.com".into(),
+                store_url: form.store_url.clone(),
+                ..Default::default()
+            };
+            let (tell, word) = channel();
+            form.sent = Some((batch, word));
+            form.names += typed_since;
+            if created {
+                tell.send(()).unwrap();
+            }
+            form.clear_if_created();
+            (form.names, form.website)
+        };
+        assert_eq!(sent("", true), (String::new(), String::new()));
+        assert_eq!(sent("", false), ("Admin".into(), "example.com".into()));
+        assert_eq!(sent("\nNew", true), ("Admin\nNew".into(), "example.com".into()));
+    }
 }
