@@ -21,7 +21,8 @@ foreach ($round in 1, 2) {
     foreach ($side in 'cs', 'rs') {
         & $tool make $fix $art
         $other = Join-Path $Work ("made-" + $(if ($side -eq 'cs') { 'rs' } else { 'cs' }) + '.cpsbackup')
-        if ($round -eq 2) { Copy-Item $other (Join-Path $art 'other.cpsbackup') }
+        # The C# app cannot read what the Rust one saves since format 2.
+        if ($round -eq 2 -and $side -eq "rs") { Copy-Item $other (Join-Path $art 'other.cpsbackup') }
         $signature = Join-Path $Work 'startup-signature.json'
         New-Item -ItemType Directory -Force (Join-Path $fix 'App') | Out-Null
         if (Test-Path $signature) { Copy-Item $signature (Join-Path $fix 'App') }

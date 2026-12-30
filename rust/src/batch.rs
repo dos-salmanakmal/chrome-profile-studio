@@ -7,7 +7,7 @@ use crate::projects::{clean_base, name_in};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Batch {
     pub names: String, // one per line, "Admin | https://admin.example.com" for its own website
     pub website: String,
@@ -35,7 +35,8 @@ fn wanted(names: &str, clean: impl Fn(&str) -> String) -> Vec<(String, String)> 
 }
 
 impl Core {
-    pub fn create_batch(&mut self, batch: &Batch) -> Said {
+    // `created` is called once every profile exists, before they are opened.
+    pub fn create_batch(&mut self, batch: &Batch, created: impl FnOnce()) -> Said {
         if !self.chrome_ready() {
             return Ok(String::new());
         }
@@ -93,6 +94,9 @@ impl Core {
             made.push((profile, first_websites(&batch.website, own)));
         }
         self.host.changed();
+        if made.len() == names.len() {
+            created();
+        }
 
         // Each new profile opens once, at its websites, ready to sign in to.
         let store: Option<Vec<String>> =

@@ -124,7 +124,16 @@ impl Studio {
     }
 
     pub(crate) fn run_batch(&mut self, batch: crate::batch::Batch) {
-        self.run(move |core| core.create_batch(&batch));
+        if self.batch_running && self.worker.busy() {
+            return self.say("Wait for the current batch to finish first.");
+        }
+        let (tell, created) = std::sync::mpsc::channel();
+        self.form.sent = Some((batch.clone(), created));
+        self.run(move |core| {
+            core.create_batch(&batch, || {
+                let _ = tell.send(());
+            })
+        });
         self.batch_running = true;
         self.say("Creating profiles...");
     }
