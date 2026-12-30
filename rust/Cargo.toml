@@ -1,6 +1,6 @@
 [package]
 name = "chrome-profile-studio"
-version = "2.0.1"
+version = "2.0.2"
 edition = "2021"
 publish = false
 
@@ -20,8 +20,10 @@ regex = "1"
 rfd = "0.18"
 serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
 sha2 = "0.10"
+snap = "1"
 url = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+zstd = { version = "0.13", default-features = false, features = ["zstdmt"] }
 
 [dependencies.windows]
 version = "0.101"
@@ -48,6 +50,9 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[profile.dev.package.zstd-sys]
+opt-level = 3
 
 [profile.dev.package.png]
 opt-level = 3

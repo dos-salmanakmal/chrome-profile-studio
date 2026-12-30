@@ -472,10 +472,15 @@ impl Studio {
                     answer = Some(Answer::No);
                 }
             }
-            (Ask::ChooseProfiles { title, hint, groups, ok }, Draft::Ticks(ticks)) => {
+            (Ask::ChooseProfiles { title, hint, groups, ok, saving }, Draft::Ticks(ticks)) => {
+                let mut leave_docs = self.settings.leave_docs;
                 let closed = pop(ctx, "choose profiles", 500.0, |ui| {
-                    answer = choose_profiles(ui, title, hint, groups, ok, ticks);
+                    answer = choose_profiles(ui, title, hint, groups, ok, ticks, saving.then_some(&mut leave_docs));
                 });
+                if leave_docs != self.settings.leave_docs {
+                    self.settings.leave_docs = leave_docs;
+                    self.save_settings();
+                }
                 if closed {
                     answer = Some(Answer::No);
                 }
@@ -647,6 +652,7 @@ fn choose_profiles(
     groups: &[PickGroup],
     ok: &str,
     ticks: &mut [Vec<bool>],
+    mut leave_docs: Option<&mut bool>, // asked only when saving
 ) -> Option<Answer> {
     heading(ui, title, hint);
     ui.add_space(12.0);
@@ -677,6 +683,14 @@ fn choose_profiles(
             }
         });
     });
+    if let Some(on) = &mut leave_docs {
+        ui.add_space(12.0);
+        check(ui, on, "Smaller file: leave out pictures Google Docs saved for offline use");
+        ui.horizontal(|ui| {
+            ui.add_space(26.0);
+            soft(ui, "Docs can download them again. One added offline and never synced would be missing.", 11.5);
+        });
+    }
     let picked = ticks.iter().flatten().filter(|t| **t).count();
     let (yes, no) = foot(ui, ok, Some("Cancel"), Kind::Main, picked > 0);
     if no {
@@ -684,7 +698,8 @@ fn choose_profiles(
     }
     yes.then(|| {
         let rows = groups.iter().zip(ticks.iter()).flat_map(|(g, t)| g.rows.iter().zip(t));
-        Answer::Picked(rows.filter(|(_, on)| **on).map(|(row, _)| row.item).collect())
+        let items = rows.filter(|(_, on)| **on).map(|(row, _)| row.item).collect();
+        Answer::Picked { items, leave_docs: leave_docs.is_some_and(|on| *on) }
     })
 }
 

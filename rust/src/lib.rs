@@ -6,6 +6,7 @@ pub mod batch;
 pub mod buttons;
 pub mod core;
 pub mod data;
+pub mod docs;
 pub mod icons;
 pub mod jsn;
 pub mod live;

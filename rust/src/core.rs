@@ -50,7 +50,7 @@ pub enum Ask {
     ChooseProject { count: usize, projects: Vec<Project> },
     ProjectName { title: String, editing: Option<Project>, taken: Vec<String> },
     TypeName { name: String, size: String },
-    ChooseProfiles { title: String, hint: String, groups: Vec<PickGroup>, ok: String },
+    ChooseProfiles { title: String, hint: String, groups: Vec<PickGroup>, ok: String, saving: bool },
     SaveBackup { file_name: String },
     OpenBackup,
 }
@@ -63,7 +63,7 @@ pub enum Answer {
     Project(String),
     NewProject,
     Named { name: String, tag: String, format: String },
-    Picked(Vec<usize>),
+    Picked { items: Vec<usize>, leave_docs: bool },
 }
 
 // The way out to the window. Tests stand in for it.

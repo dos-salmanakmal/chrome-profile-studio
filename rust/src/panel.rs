@@ -754,7 +754,7 @@ impl Core {
     }
 
     // ----------------------------------------------------- backup to a file --
-    fn choose_items(&mut self, title: &str, hint: &str, file: &Backup, ok: &str) -> Vec<Item> {
+    fn choose_items(&mut self, title: &str, hint: &str, file: &Backup, ok: &str) -> (Vec<Item>, bool) {
         let rows = |wanted: Option<&str>| -> Vec<PickRow> {
             let mine = |i: &Item| file.project_of(i).map(|p| p.id.as_str()) == wanted;
             let picked = file.items.iter().enumerate().filter(|(_, i)| mine(i));
@@ -764,10 +764,12 @@ impl Core {
             file.projects.iter().map(|p| PickGroup { name: p.name.clone(), rows: rows(Some(&p.id)) }).collect();
         groups.push(PickGroup { name: "Profiles without a project".into(), rows: rows(None) });
         groups.retain(|g| !g.rows.is_empty());
-        let ask = Ask::ChooseProfiles { title: title.into(), hint: hint.into(), groups, ok: ok.into() };
+        let ask = Ask::ChooseProfiles { title: title.into(), hint: hint.into(), groups, ok: ok.into(), saving: file.path.as_os_str().is_empty() };
         match self.ask(ask) {
-            Answer::Picked(items) => items.into_iter().filter_map(|i| file.items.get(i).cloned()).collect(),
-            _ => Vec::new(),
+            Answer::Picked { items, leave_docs } => {
+                (items.into_iter().filter_map(|i| file.items.get(i).cloned()).collect(), leave_docs)
+            }
+            _ => Default::default(),
         }
     }
 
@@ -776,7 +778,7 @@ impl Core {
         if all.items.is_empty() {
             return Err("There are no profiles to back up yet.".into());
         }
-        let chosen = self.choose_items(
+        let (chosen, leave_docs) = self.choose_items(
             "Choose what to back up",
             "Tabs, bookmarks, history, settings, extensions and pictures go into one file. Logins work again only on \
              this computer: Chrome locks them to it. Keep the file private, as it holds your browsing data.",
@@ -790,6 +792,7 @@ impl Core {
         let Answer::Path(path) = self.ask(Ask::SaveBackup { file_name }) else { return nothing() };
         all.projects.retain(|p| chosen.iter().any(|i| i.project == p.id));
         all.items = chosen;
+        all.leave_docs = leave_docs;
 
         // Chrome locks the cookies and history of each profile it has open.
         // Those close for the backup and open again after it; the rest of
@@ -827,7 +830,10 @@ impl Core {
             other => could(other, "save the backup")?,
         };
         let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        let said = format!("{} backed up to {} ({}).", count(backup.items.len()), file_name(path), humanise(size));
+        let mut said = format!("{} backed up to {} ({}).", count(backup.items.len()), file_name(path), humanise(size));
+        if backup.docs_left_out > 1 << 20 {
+            said += &format!(" Left out: {} of pictures Google Docs can download again.", humanise(backup.docs_left_out));
+        }
         let Some(first) = missed.first() else { return Ok(said) };
         let body = format!(
             "{said}\n\n{} file(s) could not be read and are not in it, for example:\n{first}\n\nIf one of these profiles \
@@ -863,7 +869,7 @@ impl Core {
                  logins to the computer they were saved on."
             }
         );
-        let chosen = self.choose_items("Choose what to restore", &hint, &file, "Restore");
+        let (chosen, _) = self.choose_items("Choose what to restore", &hint, &file, "Restore");
         if chosen.is_empty() {
             return nothing();
         }

@@ -14,6 +14,7 @@ pub struct Settings {
     pub extension: bool,
     pub start_with_windows: bool,
     pub tray_hint_shown: bool,
+    pub leave_docs: bool, // Google Docs' offline pictures, out of backups
 }
 
 impl Settings {
@@ -29,6 +30,7 @@ impl Settings {
             extension: line(4) == Some("1"),
             start_with_windows: line(5) != Some("0"),
             tray_hint_shown: line(6) == Some("1"),
+            leave_docs: line(7) != Some("0"),
         }
     }
 
@@ -42,6 +44,7 @@ impl Settings {
             flag(self.extension),
             flag(self.start_with_windows),
             flag(self.tray_hint_shown),
+            flag(self.leave_docs),
         ];
         write_whole(file, (lines.join("\r\n") + "\r\n").as_bytes())
     }
@@ -111,11 +114,11 @@ mod tests {
     #[test]
     fn settings_survive_a_round_trip() {
         let file = std::env::temp_dir().join(format!("cps-{}.ini", crate::util::unique()));
-        std::fs::write(&file, "C:\\Windows\\explorer.exe\r\nVeePN\r\n0\r\nhttps://x\r\n1\r\n0\r\n1\r\n").unwrap();
+        std::fs::write(&file, "C:\\Windows\\explorer.exe\r\nVeePN\r\n0\r\nhttps://x\r\n1\r\n0\r\n1\r\n0\r\n").unwrap();
         let read = Settings::load(&file);
-        assert!(!read.shortcuts && read.extension && !read.start_with_windows && read.tray_hint_shown);
+        assert!(!read.shortcuts && read.extension && !read.start_with_windows && read.tray_hint_shown && !read.leave_docs);
         read.save(&file).unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "C:\\Windows\\explorer.exe\r\nVeePN\r\n0\r\nhttps://x\r\n1\r\n0\r\n1\r\n");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "C:\\Windows\\explorer.exe\r\nVeePN\r\n0\r\nhttps://x\r\n1\r\n0\r\n1\r\n0\r\n");
         std::fs::remove_file(&file).unwrap();
     }
 }
