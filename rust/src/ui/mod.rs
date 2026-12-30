@@ -41,6 +41,7 @@ pub struct Studio {
     paths: Paths,
     real: bool, // false in a trial run on made-up folders
     in_tray: bool, // closing the window only hides it
+    restored: Option<Receiver<crate::jsn::Obj>>, // the settings out of a backup
     page: Page,
     said: String,
     toast_until: Option<Instant>,
@@ -89,6 +90,7 @@ impl Studio {
             paths: launch.paths,
             real: launch.real,
             in_tray: launch.in_tray,
+            restored: None,
             page: Page::Home,
             said: String::new(),
             toast_until: None,
@@ -361,6 +363,13 @@ impl eframe::App for Studio {
             if asked && self.hidden {
                 self.show_window(ctx);
             }
+        }
+        if let Some(settings) = self.restored.as_ref().and_then(|r| r.try_recv().ok()) {
+            self.settings.take_over(&settings);
+            self.form.store_url = self.settings.store_url.clone();
+            self.form.extension = self.settings.extension;
+            self.set_startup(self.settings.start_with_windows);
+            self.save_settings();
         }
         while let Ok(request) = self.requests.try_recv() {
             match request {

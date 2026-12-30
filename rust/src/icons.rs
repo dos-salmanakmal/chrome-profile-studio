@@ -5,6 +5,9 @@ use std::io::Cursor;
 use std::path::Path;
 
 // The middle square of a picture, at the size asked for.
+// A project's colour goes by its place in the list.
+pub const PROJECT_COLOURS: [&str; 6] = ["#7C8CF8", "#F08A24", "#2FAE84", "#E5537A", "#33A9C4", "#A56EE0"];
+
 pub fn load_square(path: &Path, pixels: u32) -> Res<RgbaImage> {
     let open = ImageReader::open(path).and_then(|r| r.with_guessed_format()).map_err(text)?;
     let art = open.decode().map_err(|e| format!("That picture could not be read: {e}"))?.to_rgba8();

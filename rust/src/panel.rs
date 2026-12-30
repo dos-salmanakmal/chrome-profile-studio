@@ -3,8 +3,9 @@
 use crate::archive::{Archived, DELETED, PARKED};
 use crate::avatar;
 use crate::backup::{Backup, Item, EXTENSION, STOPPED};
-use crate::core::{Answer, Ask, Buttons, Core, PickGroup, PickRow, Tone};
+use crate::core::{Answer, Ask, Buttons, Core, Extra, PickGroup, PickRow, Tone};
 use crate::data::{self, full_address, website_problem, Profile, QUIET};
+use crate::jsn::Obj;
 use crate::live::{folder_free, readable};
 use crate::projects::{base_or_name, clean_base, name_in, Project};
 use crate::util::*;
@@ -28,6 +29,14 @@ fn could<T>(result: Res<T>, what: &str) -> Res<T> {
 
 fn count(profiles: usize) -> String {
     if profiles == 1 { "1 profile".into() } else { format!("{profiles} profiles") }
+}
+
+fn with_projects(profiles: usize, projects: usize) -> String {
+    match projects {
+        0 => count(profiles),
+        1 => format!("{} and 1 project", count(profiles)),
+        n => format!("{} and {n} projects", count(profiles)),
+    }
 }
 
 // A profile being changed. With Chrome open it was moved to a new folder
@@ -754,20 +763,23 @@ impl Core {
     }
 
     // ----------------------------------------------------- backup to a file --
-    fn choose_items(&mut self, title: &str, hint: &str, file: &Backup, ok: &str) -> (Vec<Item>, bool) {
+    fn choose_items(&mut self, title: &str, hint: &str, file: &Backup, ok: &str, extra: Extra) -> (Vec<Item>, bool) {
         let rows = |wanted: Option<&str>| -> Vec<PickRow> {
-            let mine = |i: &Item| file.project_of(i).map(|p| p.id.as_str()) == wanted;
+            let mine = |i: &Item| !i.deleted && file.project_of(i).map(|p| p.id.as_str()) == wanted;
             let picked = file.items.iter().enumerate().filter(|(_, i)| mine(i));
             picked.map(|(item, i)| PickRow { name: i.name.clone(), parked: i.parked, item }).collect()
         };
         let mut groups: Vec<PickGroup> =
-            file.projects.iter().map(|p| PickGroup { name: p.name.clone(), rows: rows(Some(&p.id)) }).collect();
-        groups.push(PickGroup { name: "Profiles without a project".into(), rows: rows(None) });
+            file.projects.iter().map(|p| PickGroup { name: p.name.clone(), rows: rows(Some(&p.id)), on: true }).collect();
+        groups.push(PickGroup { name: "Profiles without a project".into(), rows: rows(None), on: true });
+        let deleted = file.items.iter().enumerate().filter(|(_, i)| i.deleted);
+        let deleted = deleted.map(|(item, i)| PickRow { name: i.name.clone(), parked: false, item }).collect();
+        groups.push(PickGroup { name: "From the Deleted page".into(), rows: deleted, on: false });
         groups.retain(|g| !g.rows.is_empty());
-        let ask = Ask::ChooseProfiles { title: title.into(), hint: hint.into(), groups, ok: ok.into(), saving: file.path.as_os_str().is_empty() };
+        let ask = Ask::ChooseProfiles { title: title.into(), hint: hint.into(), groups, ok: ok.into(), extra };
         match self.ask(ask) {
-            Answer::Picked { items, leave_docs } => {
-                (items.into_iter().filter_map(|i| file.items.get(i).cloned()).collect(), leave_docs)
+            Answer::Picked { items, extra } => {
+                (items.into_iter().filter_map(|i| file.items.get(i).cloned()).collect(), extra)
             }
             _ => Default::default(),
         }
@@ -780,17 +792,21 @@ impl Core {
         }
         let (chosen, leave_docs) = self.choose_items(
             "Choose what to back up",
-            "Tabs, bookmarks, history, settings, extensions and pictures go into one file. Logins work again only on \
+            "Every project and the app's settings go into the file with them. Logins work again only on \
              this computer: Chrome locks them to it. Keep the file private, as it holds your browsing data.",
             &all,
             "Back up...",
+            Extra::LeaveDocs,
         );
         if chosen.is_empty() {
             return nothing();
         }
-        let file_name = format!("Chrome profiles {}{EXTENSION}", now_day());
+        let file_name = format!("Chrome Profile Studio backup {}{EXTENSION}", now_day());
         let Answer::Path(path) = self.ask(Ask::SaveBackup { file_name }) else { return nothing() };
-        all.projects.retain(|p| chosen.iter().any(|i| i.project == p.id));
+        // With everything chosen, projects that are empty now go along too.
+        if !all.is_whole(&chosen) {
+            all.projects.retain(|p| chosen.iter().any(|i| i.project == p.id));
+        }
         all.items = chosen;
         all.leave_docs = leave_docs;
 
@@ -830,7 +846,8 @@ impl Core {
             other => could(other, "save the backup")?,
         };
         let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        let mut said = format!("{} backed up to {} ({}).", count(backup.items.len()), file_name(path), humanise(size));
+        let what = with_projects(backup.items.len(), backup.projects.len());
+        let mut said = format!("{what} backed up to {} ({}).", file_name(path), humanise(size));
         if backup.docs_left_out > 1 << 20 {
             said += &format!(" Left out: {} of pictures Google Docs can download again.", humanise(backup.docs_left_out));
         }
@@ -844,7 +861,8 @@ impl Core {
         Ok(format!("{said} {} file(s) were left out.", missed.len()))
     }
 
-    pub fn restore_backup(&mut self) -> Said {
+    // `settings` is given the app's settings from the file, if they are wanted.
+    pub fn restore_backup(&mut self, settings: impl FnOnce(Obj)) -> Said {
         if !self.chrome_ready() {
             return nothing();
         }
@@ -869,7 +887,9 @@ impl Core {
                  logins to the computer they were saved on."
             }
         );
-        let (chosen, _) = self.choose_items("Choose what to restore", &hint, &file, "Restore");
+        // Offered on a PC with no projects yet; elsewhere it is there to tick.
+        let extra = if file.settings.is_empty() { Extra::None } else { Extra::Settings(self.projects.is_empty()) };
+        let (chosen, wanted) = self.choose_items("Choose what to restore", &hint, &file, "Restore", extra);
         if chosen.is_empty() {
             return nothing();
         }
@@ -889,7 +909,10 @@ impl Core {
             other => could(other, "restore the backup")?,
         };
         let (said, keys) = self.put_back(&file, &chosen, made);
-        let mut line = format!("{} restored.", count(chosen.len()));
+        let mut line = format!("{} restored.", with_projects(chosen.len(), file.wanted_projects(&chosen).len()));
+        if wanted {
+            settings(file.settings.clone());
+        }
         if self.main_running() {
             line += " Open them from the list; Chrome's own menu shows them within a minute or so.";
         }

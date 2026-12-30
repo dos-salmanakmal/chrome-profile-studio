@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::f32::consts::PI;
 use std::sync::Arc;
 
-pub const PROJECT_COLOURS: [&str; 6] = ["#7C8CF8", "#F08A24", "#2FAE84", "#E5537A", "#33A9C4", "#A56EE0"];
+pub use crate::icons::PROJECT_COLOURS;
 pub const SINGLE: Color32 = Color32::from_rgb(0xA3, 0xAB, 0xBD);
 pub const OPEN: Color32 = Color32::from_rgb(0x2F, 0xAE, 0x84);
 pub const PARKED: Color32 = Color32::from_rgb(0xF0, 0x8A, 0x24);

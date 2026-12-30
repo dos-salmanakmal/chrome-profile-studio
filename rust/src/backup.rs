@@ -1,5 +1,7 @@
 // The backup file: a zip holding a list (backup.json), the chosen profiles'
-// folders without what Chrome rebuilds by itself, and their pictures. A
+// folders without what Chrome rebuilds by itself, and their pictures. The
+// list also has the projects, the Deleted page and the app's settings, so this
+// one file is enough on a new PC. A
 // profile's files are packed as one stream, like files together: extensions
 // are thousands of small ones, and repeat each other. Format 1 had every file
 // in the zip by itself, and is still read.
@@ -9,9 +11,10 @@
 // Chrome locks cookies and saved passwords to one Windows account on one PC.
 // The file carries them still locked and never the key, so they work again
 // only where they were made; everything else works on any PC.
-use crate::archive::{is_throwaway, Archived, PARKED};
+use crate::archive::{is_throwaway, Archived, DELETED, PARKED};
 use crate::core::Core;
 use crate::data::{is_extension_id, website_problem};
+use crate::icons::PROJECT_COLOURS;
 use crate::jsn::{self, Obj};
 use crate::projects::{Project, COMMA, FORMATS};
 use crate::util::*;
@@ -52,6 +55,9 @@ pub struct Item {
     pub source_sha: String,
     pub original_avatar: i32,
     pub parked: bool,
+    pub deleted: bool,  // from the Deleted page, and goes back there
+    pub when: String,   // it was deleted
+    pub complete: bool, // and all of it was kept
     pub had_shortcut: bool,
     pub extensions: Vec<String>,
     pub bytes: u64,
@@ -66,6 +72,8 @@ pub struct Backup {
     pub created: String,
     pub key_id: String,
     pub projects: Vec<Project>,
+    pub with_shortcut: Vec<String>, // the projects with a shortcut on the desktop
+    pub settings: Obj,
     pub items: Vec<Item>,
 }
 
@@ -301,9 +309,27 @@ impl Backup {
         self.projects.iter().find(|p| p.id == item.project)
     }
 
+    // Whether these are all there is, not counting the Deleted page.
+    pub fn is_whole(&self, chosen: &[Item]) -> bool {
+        let kept = |items: &[Item]| items.iter().filter(|i| !i.deleted).count();
+        kept(chosen) == kept(&self.items)
+    }
+
+    // Also the empty ones, when everything is restored.
+    pub fn wanted_projects(&self, chosen: &[Item]) -> Vec<&Project> {
+        let whole = self.is_whole(chosen);
+        self.projects.iter().filter(|p| whole || chosen.iter().any(|i| i.project == p.id)).collect()
+    }
+
     fn list(&self) -> Value {
-        let projects: Vec<Value> =
-            self.projects.iter().map(|p| json!({"id": p.id, "name": p.name, "tag": p.tag, "format": p.format})).collect();
+        let projects: Vec<Value> = self
+            .projects
+            .iter()
+            .map(|p| {
+                let shortcut = self.with_shortcut.contains(&p.id) as i32;
+                json!({"id": p.id, "name": p.name, "tag": p.tag, "format": p.format, "shortcut": shortcut})
+            })
+            .collect();
         let items: Vec<Value> = self
             .items
             .iter()
@@ -311,13 +337,15 @@ impl Backup {
                 json!({
                     "folder": i.folder, "name": i.name, "baseName": i.base_name, "website": i.website,
                     "project": i.project, "picture": i.picture, "sourceSha": i.source_sha, "avatar": i.original_avatar,
-                    "parked": i.parked as i32, "shortcut": i.had_shortcut as i32, "extensions": i.extensions, "bytes": i.bytes,
+                    // 2.0.2 does not know deleted ones, and parks them instead.
+                    "parked": (i.parked || i.deleted) as i32, "deleted": i.deleted as i32, "when": i.when,
+                    "complete": i.complete as i32, "shortcut": i.had_shortcut as i32, "extensions": i.extensions, "bytes": i.bytes,
                 })
             })
             .collect();
         json!({
             "kind": KIND, "format": FORMAT, "created": now_sortable(), "keyId": self.key_id,
-            "projects": projects, "profiles": items,
+            "projects": projects, "profiles": items, "settings": self.settings,
         })
     }
 
@@ -348,9 +376,13 @@ impl Backup {
             format,
             created: jsn::str_or(&root, "created", ""),
             key_id: jsn::str_or(&root, "keyId", ""),
+            settings: root.get("settings").and_then(Value::as_object).cloned().unwrap_or_default(),
             ..Default::default()
         };
         for v in jsn::rows(&root, "projects") {
+            if jsn::int(v, "shortcut", 0) != 0 {
+                file.with_shortcut.push(jsn::str_or(v, "id", ""));
+            }
             let format = jsn::str_or(v, "format", "");
             file.projects.push(Project {
                 id: jsn::str_or(v, "id", ""),
@@ -397,7 +429,10 @@ fn read_item(v: &Obj) -> Res<Item> {
         picture: if fine { picture } else { String::new() },
         source_sha,
         original_avatar: jsn::int(v, "avatar", -1) as i32,
-        parked: jsn::int(v, "parked", 0) != 0,
+        parked: jsn::int(v, "parked", 0) != 0 && jsn::int(v, "deleted", 0) == 0,
+        deleted: jsn::int(v, "deleted", 0) != 0,
+        when: plain(jsn::text_at(v, "when"), ""),
+        complete: jsn::int(v, "complete", 0) != 0,
         had_shortcut: jsn::int(v, "shortcut", 0) != 0,
         extensions: jsn::texts(v, "extensions").into_iter().filter(|id| is_extension_id(id)).collect(),
         bytes: jsn::int(v, "bytes", 0).max(0) as u64,
@@ -420,6 +455,10 @@ impl Core {
     // Everything that could go in a backup made now.
     pub fn backup_of_this_pc(&self) -> Backup {
         let mut all = Backup { key_id: self.key_id(), projects: self.projects.clone(), ..Default::default() };
+        let shortcut = |p: &&Project| crate::shell::has_project_shortcut(&self.paths.desktops, p);
+        all.with_shortcut = self.projects.iter().filter(shortcut).map(|p| p.id.clone()).collect();
+        let settings = crate::settings::Settings::load(&self.paths.file("settings.ini"));
+        all.settings = settings.to_carry().as_object().cloned().unwrap_or_default();
         for profile in self.list_all() {
             if !profile.folder().is_dir() {
                 continue;
@@ -437,7 +476,8 @@ impl Core {
             };
             self.add_item(&mut all, item, &note.picture, &note.source_sha);
         }
-        for parked in self.index.iter().filter(|e| e.reason == PARKED && !e.restored) {
+        for parked in self.index.iter().filter(|e| !e.restored) {
+            let deleted = parked.reason != PARKED;
             let source = self.archived_folder(&parked.id);
             if !source.is_dir() {
                 continue;
@@ -450,7 +490,10 @@ impl Core {
                 project: parked.project.clone(),
                 original_avatar: parked.original_avatar,
                 had_shortcut: parked.had_shortcut,
-                parked: true,
+                parked: !deleted,
+                deleted,
+                when: parked.when.clone(),
+                complete: parked.complete,
                 ..Default::default()
             };
             self.add_item(&mut all, item, &parked.picture, &parked.source_sha);
@@ -487,12 +530,27 @@ impl Core {
     // Writes the chosen profiles. Returns the files that could not be read.
     pub fn save_backup(&mut self, backup: &mut Backup, path: &Path) -> Res<Vec<String>> {
         let half = PathBuf::from(format!("{}.part", path.display()));
-        let saved = self.write_backup(backup, &half).and_then(|missed| swap_in(&half, path).map(|_| missed));
+        let saved = self.write_backup(backup, &half).and_then(|missed| self.check_backup(&half).map(|()| missed)).and_then(|missed| swap_in(&half, path).map(|_| missed));
         self.host.progress(None);
         if saved.is_err() {
             let _ = fs::remove_file(&half);
         }
         saved
+    }
+
+    // Reads a finished file back, before it is given its name: a disk that
+    // lost some of it is found out now, not on the day it is needed.
+    fn check_backup(&mut self, path: &Path) -> Res<()> {
+        let file = Backup::read(path)?;
+        let mut zip = ZipArchive::new(fs::File::open(path).map_err(text)?).map_err(|_| BAD)?;
+        for (i, item) in file.items.iter().enumerate() {
+            self.step("Making the backup", "Checking the file...", i as u64, file.items.len() as u64)?;
+            let packed = zip.by_name(&format!("{}{STREAM}", item.folder)).map_err(|_| BAD)?;
+            let mut from = zstd::Decoder::new(packed).map_err(|_| BAD)?;
+            from.window_log_max(WINDOW).map_err(text)?;
+            std::io::copy(&mut from, &mut std::io::sink()).map_err(|_| BAD)?;
+        }
+        Ok(())
     }
 
     fn write_backup(&mut self, backup: &mut Backup, half: &Path) -> Res<Vec<String>> {
@@ -676,18 +734,44 @@ impl Core {
         Ok(())
     }
 
+    // The project here that one from a file belongs to. Two may share a name
+    // and differ in their tag, so the name alone decides only when it can.
+    fn project_like(&self, backup: &Backup, wanted: &Project) -> Option<String> {
+        let mut here = self.projects.iter().filter(|p| same_text(&p.name, &wanted.name));
+        let only = backup.projects.iter().filter(|p| same_text(&p.name, &wanted.name)).count() == 1;
+        here.clone().find(|p| p.tag == wanted.tag).or_else(|| here.next().filter(|_| only)).map(|p| p.id.clone())
+    }
+
     // Puts the unpacked profiles in place: into their project, made if this PC
-    // has none of that name, and into Chrome unless they were parked.
+    // has none like it, and into Chrome unless they were parked or deleted.
     // Also returns the key each of them has in Chrome, "" for a parked one.
     pub fn put_back(&mut self, backup: &Backup, chosen: &[Item], made: Vec<Archived>) -> (Vec<String>, Vec<String>) {
         let ids: Vec<String> = made.iter().map(|e| e.id.clone()).collect();
         let mut keys: Vec<(String, String)> = Vec::new();
         let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+        let mut said = Vec::new();
+        let mut places: HashMap<&str, String> = HashMap::new();
+        for wanted in backup.wanted_projects(chosen) {
+            let id = self.project_like(backup, wanted).unwrap_or_else(|| {
+                let project = self.create_project(&wanted.name, &wanted.tag, &wanted.format);
+                if backup.with_shortcut.contains(&wanted.id) {
+                    let colour = PROJECT_COLOURS[(self.projects.len() - 1) % PROJECT_COLOURS.len()];
+                    said.extend(self.make_project_shortcut(&project.id, colour).err());
+                }
+                project.id
+            });
+            places.insert(&wanted.id, id);
+        }
         for (item, mut entry) in chosen.iter().zip(made) {
-            if let Some(wanted) = backup.project_of(item) {
-                let here = self.projects.iter().find(|p| same_text(&p.name, &wanted.name)).map(|p| p.id.clone());
-                entry.project = here.unwrap_or_else(|| self.create_project(&wanted.name, &wanted.tag, &wanted.format).id);
+            if item.deleted {
+                (entry.reason, entry.complete) = (DELETED.into(), item.complete);
+                if !item.when.is_empty() {
+                    entry.when = item.when.clone();
+                }
+                self.index.push(entry);
+                continue;
             }
+            entry.project = places.get(item.project.as_str()).cloned().unwrap_or_default();
             entry.move_in = !item.parked;
             if !item.parked {
                 match groups.iter_mut().find(|(id, _)| *id == entry.project) {
@@ -698,7 +782,6 @@ impl Core {
             self.index.push(entry);
         }
         self.save_archive();
-        let mut said = Vec::new();
         for (id, ids) in &groups {
             let project = self.project(id);
             said.extend(self.reopen(project.as_ref(), ids, None).into_iter().filter(|line| !line.ends_with(" back.")));

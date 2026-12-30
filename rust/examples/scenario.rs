@@ -120,6 +120,7 @@ fn run(root: &Path, exe: &str, art: &Path) -> Result<(), String> {
 
     core.park(&p(&core, "Cleaning, Admin"), PARKED, &project.id)?;
     let mut backup = core.backup_of_this_pc();
+    backup.items.retain(|i| !i.deleted); // the C# app leaves these out
     let file = root.join("one.cpsbackup");
     println!("missed {}", core.save_backup(&mut backup, &file)?.len());
     for path in [file.clone(), art.join("other.cpsbackup")] {

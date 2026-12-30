@@ -4,7 +4,7 @@ use super::add::{shown_path, Form};
 use super::look::*;
 use super::Studio;
 use crate::backup::EXTENSION;
-use crate::core::{Answer, Ask, Buttons, PickGroup, Tone};
+use crate::core::{Answer, Ask, Buttons, Extra, PickGroup, Tone};
 use crate::projects::{display_name, format_label, suggest_tag, COMMA, FORMATS};
 use crate::settings::Settings;
 use eframe::egui::*;
@@ -33,7 +33,7 @@ enum Draft {
     Name { name: String, tag: String, tag_typed: bool, format: String },
     Project { chosen: Option<usize>, new: bool },
     Typed(String),
-    Ticks(Vec<Vec<bool>>),
+    Ticks(Vec<Vec<bool>>, bool), // the profiles, and the one under them
     Drop,
     Failed,
 }
@@ -280,8 +280,8 @@ impl Studio {
                                  you sign in";
                     check(ui, startup, words);
                     label(ui, "Backup");
-                    let about = "Save chosen profiles and projects to one file, and restore them from it here or on \
-                                 another computer.";
+                    let about = "One file with every profile, project and setting. On a new computer, restore that one \
+                                 file and everything is back.";
                     soft(ui, about, 12.5);
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
@@ -291,7 +291,13 @@ impl Studio {
                         }
                         if btn("Restore...", Kind::Quiet).height(34.0).show(ui).clicked() {
                             close = true;
-                            self.run(crate::core::Core::restore_backup);
+                            let (tell, settings) = channel();
+                            self.restored = Some(settings);
+                            self.run(move |core| {
+                                core.restore_backup(|settings| {
+                                    let _ = tell.send(settings);
+                                })
+                            });
                         }
                     });
                     label(ui, "Policy");
@@ -368,7 +374,14 @@ impl Studio {
                 Draft::Project { chosen: (projects.len() == 1).then_some(0), new: projects.is_empty() }
             }
             Ask::TypeName { .. } => Draft::Typed(String::new()),
-            Ask::ChooseProfiles { groups, .. } => Draft::Ticks(groups.iter().map(|g| vec![false; g.rows.len()]).collect()),
+            Ask::ChooseProfiles { groups, extra, .. } => {
+                let on = match extra {
+                    Extra::None => false,
+                    Extra::LeaveDocs => self.settings.leave_docs,
+                    Extra::Settings(on) => *on,
+                };
+                Draft::Ticks(groups.iter().map(|g| vec![g.on; g.rows.len()]).collect(), on)
+            }
             Ask::OpenBackup => Draft::Drop,
             _ => Draft::Plain,
         });
@@ -472,13 +485,12 @@ impl Studio {
                     answer = Some(Answer::No);
                 }
             }
-            (Ask::ChooseProfiles { title, hint, groups, ok, saving }, Draft::Ticks(ticks)) => {
-                let mut leave_docs = self.settings.leave_docs;
+            (Ask::ChooseProfiles { title, hint, groups, ok, extra }, Draft::Ticks(ticks, on)) => {
                 let closed = pop(ctx, "choose profiles", 500.0, |ui| {
-                    answer = choose_profiles(ui, title, hint, groups, ok, ticks, saving.then_some(&mut leave_docs));
+                    answer = choose_profiles(ui, title, hint, groups, ok, ticks, *extra, on);
                 });
-                if leave_docs != self.settings.leave_docs {
-                    self.settings.leave_docs = leave_docs;
+                if *extra == Extra::LeaveDocs && *on != self.settings.leave_docs {
+                    self.settings.leave_docs = *on;
                     self.save_settings();
                 }
                 if closed {
@@ -652,7 +664,8 @@ fn choose_profiles(
     groups: &[PickGroup],
     ok: &str,
     ticks: &mut [Vec<bool>],
-    mut leave_docs: Option<&mut bool>, // asked only when saving
+    extra: Extra,
+    on: &mut bool,
 ) -> Option<Answer> {
     heading(ui, title, hint);
     ui.add_space(12.0);
@@ -683,12 +696,23 @@ fn choose_profiles(
             }
         });
     });
-    if let Some(on) = &mut leave_docs {
+    let extra = match extra {
+        Extra::None => None,
+        Extra::LeaveDocs => Some((
+            "Smaller file: leave out pictures Google Docs saved for offline use",
+            "Docs can download them again. One added offline and never synced would be missing.",
+        )),
+        Extra::Settings(_) => Some((
+            "Bring back the app's settings too",
+            "Shortcuts, extension and start-up choices replace the ones on this computer.",
+        )),
+    };
+    if let Some((words, about)) = extra {
         ui.add_space(12.0);
-        check(ui, on, "Smaller file: leave out pictures Google Docs saved for offline use");
+        check(ui, on, words);
         ui.horizontal(|ui| {
             ui.add_space(26.0);
-            soft(ui, "Docs can download them again. One added offline and never synced would be missing.", 11.5);
+            soft(ui, about, 11.5);
         });
     }
     let picked = ticks.iter().flatten().filter(|t| **t).count();
@@ -699,7 +723,7 @@ fn choose_profiles(
     yes.then(|| {
         let rows = groups.iter().zip(ticks.iter()).flat_map(|(g, t)| g.rows.iter().zip(t));
         let items = rows.filter(|(_, on)| **on).map(|(row, _)| row.item).collect();
-        Answer::Picked { items, leave_docs: leave_docs.is_some_and(|on| *on) }
+        Answer::Picked { items, extra: *on }
     })
 }
 
