@@ -187,9 +187,8 @@ fn alone(path: &Path) -> std::io::Result<fs::File> {
     fs::OpenOptions::new().read(true).share_mode(0).open(path)
 }
 
-// Can everything in it be read? Quicker than folder_free, which tries
-// thousands of extension files: Chrome opens these for itself alone for as
-// long as it has the profile loaded.
+// Can everything in it be read? Chrome opens these for itself alone for as
+// long as it has the profile loaded; other files may be open meanwhile.
 pub fn readable(folder: &Path) -> bool {
     ["History", "Web Data", "Login Data", r"Network\Cookies", "Cookies"].iter().all(|name| match alone(&folder.join(name)) {
         Ok(_) => true,
@@ -197,27 +196,10 @@ pub fn readable(folder: &Path) -> bool {
     })
 }
 
-// Free means Chrome holds none of its files. A loaded profile keeps well over
-// a hundred of them locked.
+// Free means no file in it is open. Windows refuses to rename a folder that
+// has one, even to the name it has already: one call, however many files.
 pub fn folder_free(folder: &Path) -> bool {
-    fn free(folder: &Path) -> std::io::Result<bool> {
-        for entry in fs::read_dir(folder)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                if !free(&entry.path())? {
-                    return Ok(false);
-                }
-            } else if let Err(error) = alone(&entry.path()) {
-                use std::io::ErrorKind::{NotFound, PermissionDenied};
-                // 32 is "in use"; no permission at all is not Chrome's doing.
-                if error.raw_os_error() == Some(32) || !matches!(error.kind(), NotFound | PermissionDenied) {
-                    return Ok(false);
-                }
-            }
-        }
-        Ok(true)
-    }
-    !folder.is_dir() || free(&long(folder)).unwrap_or(false)
+    !folder.is_dir() || fs::rename(folder, folder).is_ok()
 }
 
 fn names(names: &[String]) -> String {
@@ -483,13 +465,9 @@ impl Core {
     // ignores a new one in Preferences. A folder it has never seen is read
     // fresh, though, so a rename or new picture with Chrome open moves the
     // profile to a new folder. Opening the old entry is sent on to the new.
-    // Returns the profile in its new folder, or None if it stayed put, and
-    // whether it had a window open.
-    pub fn relocate(&mut self, profile: &Profile, because: &str, ask: bool) -> (Option<Profile>, bool) {
-        let was_open = !self.windows_of_profile(profile).is_empty();
-        if !self.free_profiles(std::slice::from_ref(profile), because, ask, folder_free) {
-            return (None, was_open);
-        }
+    // Its folder is free already. Returns the profile in its new one, or None
+    // if it stayed put.
+    pub fn relocate(&mut self, profile: &Profile, was_open: bool) -> Option<Profile> {
         let moved = self.next_dir().and_then(|dir| {
             let moved = Profile { dir, google_photo: None, ..profile.clone() };
             fs::rename(profile.folder(), moved.folder()).map(|_| moved).map_err(text)
@@ -503,7 +481,7 @@ impl Core {
                     profile.name
                 );
                 self.tell("Not changed", &body, Tone::Info);
-                return (None, was_open);
+                return None;
             }
         };
         // Chrome starts a folder it has not opened before on a New Tab unless
@@ -521,7 +499,7 @@ impl Core {
         self.save_archive();
         self.drop_safety_copy(&profile.key());
         self.taskbar.forget();
-        (Some(moved), was_open)
+        Some(moved)
     }
 
     // Closes and clears the blank profile Chrome built in a folder whose real

@@ -3,10 +3,10 @@ param(
     [string] $Version = '1.0.0'
 )
 
-# Builds every Windows flavour and packs the release files into release\:
+# Builds the Rust app (rust\) for every Windows flavour and packs the release files into release\:
 #   ChromeProfileStudio-win-x64.zip    64-bit Windows (most PCs)
 #   ChromeProfileStudio-win-x86.zip    32-bit Windows
-#   ChromeProfileStudio-win-arm64.zip  ARM64 Windows (the Any CPU build)
+#   ChromeProfileStudio-win-arm64.zip  ARM64 Windows
 #   ChromeProfileStudio-win-x64.exe    the 64-bit exe on its own
 #   SHA256SUMS.txt                     checksums of all of the above
 # File names carry no version, so releases/latest/download/<name> is a
@@ -19,29 +19,38 @@ $release = Join-Path $root 'release'
 if (Test-Path $release) { Remove-Item -Recurse -Force $release }
 New-Item -ItemType Directory -Path $release | Out-Null
 
+# The exe's own version comes from Cargo.toml, so the two must agree.
+$crate = Join-Path $root 'rust'
+$own = [regex]::Match([IO.File]::ReadAllText((Join-Path $crate 'Cargo.toml')), '(?m)^version = "([^"]+)"').Groups[1].Value
+if (($Version -replace '^[vV]', '') -ne $own) { throw "rust\Cargo.toml says $own, not $Version." }
+
 $flavours = @(
-    @{ Platform = 'x64';    Name = 'win-x64' },
-    @{ Platform = 'x86';    Name = 'win-x86' },
-    @{ Platform = 'anycpu'; Name = 'win-arm64' }
+    @{ Target = 'x86_64-pc-windows-msvc';  Name = 'win-x64' },
+    @{ Target = 'i686-pc-windows-msvc';    Name = 'win-x86' },
+    @{ Target = 'aarch64-pc-windows-msvc'; Name = 'win-arm64' }
 )
 
 foreach ($flavour in $flavours) {
-    & (Join-Path $PSScriptRoot 'build.ps1') -Platform $flavour.Platform -Version $Version | Out-Null
-    $exe = Join-Path $root ('dist\' + $flavour.Platform + '\Chrome Profile Studio.exe')
-    if (-not (Test-Path $exe)) { throw "The $($flavour.Platform) build produced no exe." }
+    # From inside rust\, where .cargo\config.toml is found.
+    Push-Location $crate
+    try {
+        cargo build --release --locked --bin chrome-profile-studio --target $flavour.Target
+        if ($LASTEXITCODE -ne 0) { throw "The $($flavour.Name) build failed." }
+    } finally { Pop-Location }
+    $exe = Join-Path $crate ('target\' + $flavour.Target + '\release\chrome-profile-studio.exe')
 
     # Unzips to one folder holding the app, its icons and a short guide.
     $folder = Join-Path $release ('stage\Chrome Profile Studio')
     if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
     New-Item -ItemType Directory -Path $folder | Out-Null
-    Copy-Item $exe $folder
+    Copy-Item $exe (Join-Path $folder 'Chrome Profile Studio.exe')
     Copy-Item (Join-Path $root 'assets\Role Icons') (Join-Path $folder 'Icons') -Recurse
     Copy-Item (Join-Path $root 'packaging\README.md') $folder
 
     $zip = Join-Path $release ('ChromeProfileStudio-' + $flavour.Name + '.zip')
     Compress-Archive -Path $folder -DestinationPath $zip -CompressionLevel Optimal
 
-    if ($flavour.Platform -eq 'x64') {
+    if ($flavour.Name -eq 'win-x64') {
         Copy-Item $exe (Join-Path $release 'ChromeProfileStudio-win-x64.exe')
     }
 }

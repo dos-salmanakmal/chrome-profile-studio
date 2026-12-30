@@ -22,8 +22,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Windows PowerShell 5.1 and the .NET Framework compiler, the same
-      # tools the app is built with on a normal PC.
+      - name: Set up Rust
+        shell: powershell
+        run: |
+          rustup update stable --no-self-update
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc i686-pc-windows-msvc aarch64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Build and package
         shell: powershell
         run: .\scripts\package.ps1 -Version $env:TAG

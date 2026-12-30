@@ -52,23 +52,24 @@ optionally add an extension and desktop shortcuts.
   and choose **Quit** to stop it. It starts with Windows (switch off in Settings).
 - **Deleted page:** profiles deleted here or in Chrome can be restored with their
   data. **Delete forever** is the only thing that destroys data.
-- **Backup** (Settings): save chosen profiles and projects to one file and restore
-  them here or on another PC. Chrome locks logins to the PC they were saved on, so
+- **Backup** (Settings): every profile, project and setting in one file. Restore it
+  here or on a new PC. Chrome locks logins to the PC they were saved on, so
   on another PC you sign in to websites again.
 - **Data** lives in `%LOCALAPPDATA%\ChromeProfileStudio`. Any Chrome file the app
   edits is backed up first.
 
 ## Build
 
-Windows 10+, .NET Framework 4.x and Chrome.
+Windows 10+, Chrome, [Rust](https://rustup.rs) and Visual Studio's C++ build tools.
 
 ```powershell
-.\scripts\build.ps1                     # dist\anycpu\Chrome Profile Studio.exe
-.\scripts\package.ps1 -Version v1.2.3   # every flavour, zipped, in release\
+cd rust; cargo build --release          # rust\target\release\chrome-profile-studio.exe
+.\scripts\package.ps1 -Version v2.1.1   # every flavour, zipped, in release\
 ```
 
 Push a `v*` tag and GitHub builds and publishes the release.
-`ui\ui.html` (rendered by IE11) is baked into the exe; the C# is in `src\`.
+The version is in `rust\Cargo.toml` and must match the tag. The app before 2.0, in
+C#, is in `src\` and `ui\`, built by `scripts\build.ps1`.
 
 ## License
 

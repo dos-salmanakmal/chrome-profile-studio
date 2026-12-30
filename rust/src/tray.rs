@@ -69,16 +69,19 @@ fn icon_data(window: HWND) -> NOTIFYICONDATAW {
     NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: window, uID: 1, ..Default::default() }
 }
 
-fn put(words: &str, into: &mut [u16]) {
-    let text: Vec<u16> = words.encode_utf16().take(into.len() - 1).collect();
-    into[..text.len()].copy_from_slice(&text);
+fn fit<const N: usize>(words: &str) -> [u16; N] {
+    let mut fitted = [0; N];
+    for (to, from) in fitted[..N - 1].iter_mut().zip(words.encode_utf16()) {
+        *to = from;
+    }
+    fitted
 }
 
 unsafe fn add_icon(window: HWND) {
     let mut data = icon_data(window);
     data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     data.uCallbackMessage = FROM_ICON;
-    put(NAME, &mut data.szTip);
+    data.szTip = fit(NAME);
     let side = GetSystemMetrics(SM_CXSMICON).max(16) * 2;
     let art = crate::icons::resize(&crate::ui::look::app_icon(), side as u32);
     let bytes = crate::icons::png(&art).unwrap_or_default();
@@ -116,8 +119,8 @@ unsafe extern "system" fn tray_proc(window: HWND, message: u32, wparam: WPARAM, 
                 let mut data = icon_data(window);
                 data.uFlags = NIF_INFO;
                 data.dwInfoFlags = NIIF_INFO;
-                put(&title, &mut data.szInfoTitle);
-                put(&line, &mut data.szInfo);
+                data.szInfoTitle = fit(&title);
+                data.szInfo = fit(&line);
                 let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
             }
         }

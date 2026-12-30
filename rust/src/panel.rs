@@ -12,6 +12,7 @@ use crate::util::*;
 use crate::wins;
 use crate::{pictures, shell};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 pub type Said = Res<String>;
 
@@ -231,26 +232,46 @@ impl Core {
 
     // ---------------------------------------------- changing with Chrome open --
     // Chrome only shows a new name or picture for a profile folder it has not
-    // met, so with the main Chrome open the profile moves to a new folder.
+    // met, so with other profiles open this one moves to a new folder.
     fn begin(&mut self, profile: Profile, because: &str) -> Option<Change> {
         self.recheck();
         if profile.legacy || !self.is_main_root(&profile.root) || !self.main_running() {
             let ready = self.ensure_closed(because);
             return ready.then_some(Change { profile, moved: false, reopen: false, shortcut: false });
         }
+        let reopen = !self.windows_of_profile(&profile).is_empty();
+        if !self.free_profiles(std::slice::from_ref(&profile), because, true, folder_free) {
+            return None;
+        }
+        // Without a window left Chrome ends too, and the change can go straight
+        // into its files. One that stays on in the background does not.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        self.recheck();
+        while self.main_running() && wins::windows_of(&self.main_pids()).is_empty() && Instant::now() < deadline {
+            self.rest(200);
+            self.recheck();
+        }
         let shortcuts = shell::shortcuts_for(&self.paths.desktops, &profile);
-        let (moved, reopen) = self.relocate(&profile, because, true);
-        let profile = moved?;
+        let moved = self.main_running();
+        let profile = if moved {
+            self.relocate(&profile, reopen)?
+        } else {
+            if let Err(error) = self.apply_queue() {
+                self.tell("Not changed", &format!("Chrome's profile list could not be written: {error}"), Tone::Info);
+                return None;
+            }
+            if reopen {
+                let _ = self.set_restore_session(&profile.folder()); // or it starts on a New Tab
+            }
+            profile
+        };
         shortcuts.iter().for_each(|path| shell::remove_shortcut(path));
-        Some(Change { profile, moved: true, reopen, shortcut: !shortcuts.is_empty() })
+        Some(Change { profile, moved, reopen, shortcut: !shortcuts.is_empty() })
     }
 
     // Puts the desktop shortcut back for the new folder, and reopens the
     // profile if its windows were closed for the change.
     fn finish(&mut self, change: Change) -> &'static str {
-        if !change.moved {
-            return "";
-        }
         let profile = self.find(&change.profile.key()).unwrap_or(change.profile);
         if change.shortcut {
             let _ = shell::profile_shortcut(&self.paths.desktops, &self.chrome(), &profile, "");

@@ -1,12 +1,17 @@
-## What's new since v1.7.20
+## What's new since v1.7.24
 
-- **Back up and restore:** in Settings, pick profiles and projects and save them to one file. Drop that file back in to restore them, on this PC or another one.
-- **Works while Chrome is running:** back up, restore and add profiles without closing everything first.
-- **Continue where you left off** now works for new profiles on every PC.
-- **Close button:** a quick second click no longer closes the window behind the app.
-- **One taskbar badge:** new profiles without a picture no longer show two.
+- **Rewritten in Rust:** the same screens and features, drawn by the app itself. It no longer needs .NET.
+- **One backup file for everything:** all profiles, all projects (empty ones too), pictures, desktop shortcuts and the app's settings. On a new PC, restore that one file from Settings.
+- **Much smaller backups:** one real 339 MB backup became 79 MB. Pictures Google Docs saved for offline use can be left out; untick that in the backup window to keep them.
+- **Safer backups:** each file is read back and checked before it is saved. Projects with the same name but different tags stay apart.
+- **Renaming an open profile takes seconds.** With a large main profile it could take many minutes, with a Close button still showing for a closed profile. Changing pictures, parking and deleting are quicker the same way.
+- **Add profiles** clears its form once the profiles are made, and its desktop shortcut tick is the same one as in Settings.
 
-On another PC, sign in to websites again: Chrome ties sign-ins to the PC they were made on. Keep backup files private, as they hold your browsing data.
+Backups from older versions still restore. **Older versions cannot open backups made with this one**, so update every PC you use.
+
+Before you update, make a backup and choose **Quit** on the old app's icon by the clock.
+
+On another PC, sign in to websites again: Chrome ties sign-ins to the PC they were made on, and may ask you to add extensions again. Keep backup files private, as they hold your browsing data.
 
 ## Download
 

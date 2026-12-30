@@ -177,12 +177,12 @@ fn command_line(pid: u32) -> Option<String> {
             Err(error) if error.code() == ERROR_INVALID_PARAMETER.to_hresult() => return None,
             Err(_) => return Some(String::new()),
         };
-        let mut needed = 0u32;
-        let _ = NtQueryInformationProcess(process, COMMAND_LINE, std::ptr::null_mut(), 0, &mut needed);
-        // u64s, so the structure at the start is aligned.
-        let mut buffer = vec![0u64; needed as usize / 8 + 2];
+        // Room for the longest there can be: asked for the length, Windows may
+        // answer nonsense for a process that is ending. u64s, so the structure
+        // at the start is aligned.
+        let mut buffer = vec![0u64; 0x10100 / 8];
         let size = (buffer.len() * 8) as u32;
-        let status = NtQueryInformationProcess(process, COMMAND_LINE, buffer.as_mut_ptr().cast(), size, &mut needed);
+        let status = NtQueryInformationProcess(process, COMMAND_LINE, buffer.as_mut_ptr().cast(), size, std::ptr::null_mut());
         let _ = CloseHandle(process);
         if status.is_err() {
             return Some(String::new());

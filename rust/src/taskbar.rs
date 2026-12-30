@@ -9,7 +9,7 @@
 // badge is seen (see badges.rs), or where the button cannot be found.
 use crate::archive::TASKBAR_ICON;
 use crate::badges::{self, Face, Strip};
-use crate::core::Core;
+use crate::core::{Core, Paths};
 use crate::data::Profile;
 use crate::util::*;
 use crate::wins::{self, Win};
@@ -242,7 +242,7 @@ impl Core {
                 .find_map(|place| wins::app_id_of_link(&place.join("Google Chrome.lnk")))
                 .unwrap_or_else(|| "Chrome".into())
         });
-        if self.is_main_root(&profile.root) && profile.dir.eq_ignore_ascii_case("Default") {
+        if same_path(&profile.root, &Paths::chrome_default()) && profile.dir.eq_ignore_ascii_case("Default") {
             return browser.clone();
         }
         let kept = |c: &char| c.is_ascii_alphanumeric() || *c == '_' || *c == '.';
