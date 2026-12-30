@@ -40,6 +40,15 @@ pub struct PickRow {
 pub struct PickGroup {
     pub name: String,
     pub rows: Vec<PickRow>,
+    pub on: bool, // ticked to begin with
+}
+
+// The tick under the list of profiles.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Extra {
+    None,
+    LeaveDocs,      // starts as it was last left
+    Settings(bool), // starts as given
 }
 
 // What the core may need a person for. The window draws these.
@@ -50,7 +59,7 @@ pub enum Ask {
     ChooseProject { count: usize, projects: Vec<Project> },
     ProjectName { title: String, editing: Option<Project>, taken: Vec<String> },
     TypeName { name: String, size: String },
-    ChooseProfiles { title: String, hint: String, groups: Vec<PickGroup>, ok: String, saving: bool },
+    ChooseProfiles { title: String, hint: String, groups: Vec<PickGroup>, ok: String, extra: Extra },
     SaveBackup { file_name: String },
     OpenBackup,
 }
@@ -63,7 +72,7 @@ pub enum Answer {
     Project(String),
     NewProject,
     Named { name: String, tag: String, format: String },
-    Picked { items: Vec<usize>, leave_docs: bool },
+    Picked { items: Vec<usize>, extra: bool },
 }
 
 // The way out to the window. Tests stand in for it.

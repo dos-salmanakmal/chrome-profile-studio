@@ -84,6 +84,10 @@ pub fn profile_shortcut(desktops: &[PathBuf], exe: &str, profile: &Profile, webs
     Ok(link)
 }
 
+pub fn has_project_shortcut(desktops: &[PathBuf], project: &Project) -> bool {
+    desktops.iter().any(|d| d.join(format!("{}.lnk", safe_file_name(&project.name))).is_file())
+}
+
 // Runs this app to open a whole project.
 pub fn project_shortcut(desktops: &[PathBuf], icons: &Path, project: &Project, colour: &str) -> Res<PathBuf> {
     let desktop = desktops.first().ok_or("The desktop folder was not found.")?;

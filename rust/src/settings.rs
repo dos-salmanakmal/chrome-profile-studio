@@ -1,5 +1,7 @@
 // The app's settings, one to a line, and whether it starts with Windows.
+use crate::jsn::Obj;
 use crate::util::*;
+use serde_json::{json, Value};
 use std::path::Path;
 use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
@@ -32,6 +34,23 @@ impl Settings {
             tray_hint_shown: line(6) == Some("1"),
             leave_docs: line(7) != Some("0"),
         }
+    }
+
+    // What goes along to another PC: not where Chrome is, which differs.
+    pub fn to_carry(&self) -> Value {
+        json!({
+            "shortcuts": self.shortcuts, "storeUrl": self.store_url, "extension": self.extension,
+            "startWithWindows": self.start_with_windows, "leaveDocs": self.leave_docs,
+        })
+    }
+
+    pub fn take_over(&mut self, from: &Obj) {
+        let flag = |name: &str, now: bool| from.get(name).and_then(Value::as_bool).unwrap_or(now);
+        self.shortcuts = flag("shortcuts", self.shortcuts);
+        self.store_url = crate::jsn::str_or(from, "storeUrl", &self.store_url);
+        self.extension = flag("extension", self.extension);
+        self.start_with_windows = flag("startWithWindows", self.start_with_windows);
+        self.leave_docs = flag("leaveDocs", self.leave_docs);
     }
 
     pub fn save(&self, file: &Path) -> Res<()> {
